@@ -61,6 +61,12 @@ export const settingsPagesZh = {
         "OVH 确认收到付款、订单进入交付中时发送一条通知。关闭后只保留交付完成通知。",
       deliveredNotifyLabel: "付款交付通知",
       deliveredNotifyHint: "服务器交付完成时发送一条通知。",
+      cancelledNotifyLabel: "取消通知",
+      cancelledNotifyHint:
+        "订单被取消时发送一条通知，正文会说明取消发生时的阶段（未付款、付款核验后、交付中或补材料阶段）。",
+      documentsNotifyLabel: "补材料通知",
+      documentsNotifyHint:
+        "订单需要补充材料时发送通知；材料提交后回到待付款/付款核验，也会发一条状态更新。",
     },
     display: {
       title: "价格显示",

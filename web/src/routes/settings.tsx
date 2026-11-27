@@ -359,6 +359,32 @@ function PurchaseSection({
         </label>
       </Field>
 
+      <Field
+        label={t("settings.purchase.cancelledNotifyLabel")}
+        hint={t("settings.purchase.cancelledNotifyHint")}
+      >
+        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Switch
+            checked={form.notifyOrderCancelled ?? true}
+            onCheckedChange={(v) => set("notifyOrderCancelled", v)}
+          />
+          {t("settings.purchase.notifyEnabled")}
+        </label>
+      </Field>
+
+      <Field
+        label={t("settings.purchase.documentsNotifyLabel")}
+        hint={t("settings.purchase.documentsNotifyHint")}
+      >
+        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Switch
+            checked={form.notifyOrderDocuments ?? true}
+            onCheckedChange={(v) => set("notifyOrderDocuments", v)}
+          />
+          {t("settings.purchase.notifyEnabled")}
+        </label>
+      </Field>
+
       <div className="rounded-2xl border border-border bg-secondary/30 px-4 py-3 text-[12px] text-muted-foreground">
         {t("settings.purchase.onlyNewPre")}<b className="text-foreground">{t("settings.purchase.onlyNewBold")}</b>{t("settings.purchase.onlyNewPost")}
       </div>

@@ -69,6 +69,12 @@ const pack: SettingsPagesPack = {
         "Sends a notification when OVH confirms the payment and the order enters delivery. Turn off to keep only the delivery-completed notification.",
       deliveredNotifyLabel: "Delivery notification",
       deliveredNotifyHint: "Sends a notification when the server delivery completes.",
+      cancelledNotifyLabel: "Cancellation notification",
+      cancelledNotifyHint:
+        "Sends a notification when an order is cancelled; the body names the stage it happened at (unpaid, after payment verification, during delivery, or during document review).",
+      documentsNotifyLabel: "Documents notification",
+      documentsNotifyHint:
+        "Sends a notification when OVH requests documents; a status update is also sent when the documents are submitted and the order returns to unpaid/payment verification.",
     },
     display: {
       title: "Price display",

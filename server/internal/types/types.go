@@ -70,13 +70,14 @@ type Config struct {
 
 	// —— 订单状态通知 ——
 	//
-	// 付款校验 / 付款交付是两条不同的消息,用户可能只关心最终结果:
-	//   - 付款校验:OVH 收到钱并核验通过、订单进入交付中(checking → delivering);
-	//   - 付款交付:服务器真的交付完成(delivering → delivered)。
+	// 正常流程:付款校验(checking→delivering)、付款交付(delivering→delivered)。
+	// 负向/补材料:订单取消、补材料(含补完后的恢复),各自独立开关。
 	// 默认开:升级后老用户的订单状态变化本来就该收到通知,关掉是自己选择。
 	// 和通道开关一样用 *bool,nil 不能区分"没配过"和"主动关掉"。
 	NotifyOrderVerified  *bool `json:"notifyOrderVerified,omitempty"`
 	NotifyOrderDelivered *bool `json:"notifyOrderDelivered,omitempty"`
+	NotifyOrderCancelled *bool `json:"notifyOrderCancelled,omitempty"`
+	NotifyOrderDocuments *bool `json:"notifyOrderDocuments,omitempty"`
 
 	// —— 定时播报（每日一次，把当前任务/订阅/战报发到所有已配置的通知通道） ——
 	//
@@ -195,6 +196,16 @@ func (c Config) IsNotifyOrderVerified() bool {
 // IsNotifyOrderDelivered 订单交付完成的通知开关,默认开。
 func (c Config) IsNotifyOrderDelivered() bool {
 	return flagDefault(c.NotifyOrderDelivered, true)
+}
+
+// IsNotifyOrderCancelled 订单取消的通知开关,默认开。
+func (c Config) IsNotifyOrderCancelled() bool {
+	return flagDefault(c.NotifyOrderCancelled, true)
+}
+
+// IsNotifyOrderDocuments 补材料及其恢复的通知开关,默认开。
+func (c Config) IsNotifyOrderDocuments() bool {
+	return flagDefault(c.NotifyOrderDocuments, true)
 }
 
 // IsTaskBroadcastEnabled 每日定时播报总开关（默认关）。

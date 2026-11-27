@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	ovhsdk "github.com/ovh/go-ovh/ovh"
@@ -166,60 +167,234 @@ func OrderStatusLoop(state *app.State) {
 
 // —— 订单状态迁移通知 ——
 //
-// 只发两条:付款校验通过(订单进入交付中)和交付完成。其余迁移(cancelled、
-// documentsRequested、unknown)保持静默:用户要的是"钱到账了/机子好了",
-// 而不是一条 OVH 内部状态的流水账。
+// 触发按“目标状态”而不是“来源状态”判断：OVH 可能跳过中间态（比如
+// checking 直接 delivered），按来源配对会漏。只要目标状态值得通知、
+// 且不是首次接上状态（from==""），就发一条；文案按来源状态分阶段。
 //
-// 为什么两条通知分别开关:付款校验是"OVH 收到钱了"的确认,交付完成是
-// "真的可以用了"的结果。有人只关心最终结果,也有人想第一时间知道付款过了。
+// 状态接口不带原因，所以标题只写事实，正文写“阶段”（由 from 决定），
+// 常见原因只作提示，不作断言。
 
 // orderStatusLocation 通知里的时间固定按北京时间展示。
 // 容器时区通常是 UTC,直接用进程本地时间会让用户看到"凌晨三点"。
 var orderStatusLocation = time.FixedZone("CST", 8*3600)
 
-// notifyOrderStatusTransition 在锁外按迁移方向发通知。
-// 调用方必须已经在 HistoryMu 外,且已拿到写回后的条目快照。
-func notifyOrderStatusTransition(state *app.State, entry types.PurchaseHistoryEntry, from, to string, at time.Time) {
-	cfg := state.Config.Get()
-	switch {
-	case from == "checking" && to == "delivering":
-		if cfg.IsNotifyOrderVerified() {
-			notify.Broadcast(state, buildOrderVerifiedMessage(state, entry, at), nil)
-		}
-	case from == "delivering" && to == "delivered":
-		if cfg.IsNotifyOrderDelivered() {
-			notify.Broadcast(state, buildOrderDeliveredMessage(state, entry, at), nil)
-		}
-	}
+// orderStatusNoticeTargets 值得通知的目标状态。
+var orderStatusNoticeTargets = map[string]bool{
+	"delivering":         true,
+	"delivered":          true,
+	"cancelling":         true,
+	"cancelled":          true,
+	"documentsRequested": true,
 }
 
-// buildOrderVerifiedMessage 付款校验通过:订单从 checking 进入 delivering。
-func buildOrderVerifiedMessage(state *app.State, entry types.PurchaseHistoryEntry, at time.Time) string {
+// orderStatusNotifyWindow 同一订单同类通知的最小间隔：补材料可能来回
+// 迁移，不设窗口会反复打扰。
+const orderStatusNotifyWindow = time.Hour
+
+var (
+	orderStatusNotifyMu  sync.Mutex
+	orderStatusNotifyLog = map[string]time.Time{}
+)
+
+// orderStatusNotifyAllowed 同一订单同类通知在窗口内只发一次。
+func orderStatusNotifyAllowed(entryID, kind string, at time.Time) bool {
+	if entryID == "" {
+		return true
+	}
+	key := entryID + "|" + kind
+	orderStatusNotifyMu.Lock()
+	defer orderStatusNotifyMu.Unlock()
+	if last, ok := orderStatusNotifyLog[key]; ok && at.Sub(last) < orderStatusNotifyWindow {
+		return false
+	}
+	orderStatusNotifyLog[key] = at
+	return true
+}
+
+// resetOrderStatusNotifyState 仅供测试：清空去重窗口。
+func resetOrderStatusNotifyState() {
+	orderStatusNotifyMu.Lock()
+	defer orderStatusNotifyMu.Unlock()
+	orderStatusNotifyLog = map[string]time.Time{}
+}
+
+// orderStatusNotice 生成一条迁移通知；ok=false 表示这条迁移不发。
+// 只判断“该不该发 + 发什么”，去重窗口在发送侧判断。
+func orderStatusNotice(cfg types.Config, state *app.State, entry types.PurchaseHistoryEntry, from, to string, at time.Time) (kind, message string, ok bool) {
+	if from == "" || from == "unknown" || to == "" || to == "unknown" {
+		return "", "", false
+	}
+	if !orderStatusNoticeTargets[to] && !(from == "documentsRequested" && (to == "notPaid" || to == "checking")) {
+		return "", "", false
+	}
+	switch to {
+	case "delivering":
+		if !cfg.IsNotifyOrderVerified() {
+			return "", "", false
+		}
+		return "verified", buildOrderDeliveringMessage(state, entry, from, at), true
+	case "delivered":
+		if !cfg.IsNotifyOrderDelivered() {
+			return "", "", false
+		}
+		return "delivered", buildOrderDeliveredMessage(state, entry, from, at), true
+	case "cancelling", "cancelled":
+		// cancelling → cancelled 是过渡：第一次进 cancelling 已经报过。
+		if from == "cancelling" && to == "cancelled" {
+			return "", "", false
+		}
+		if !cfg.IsNotifyOrderCancelled() {
+			return "", "", false
+		}
+		return "cancelled", buildOrderCancelledMessage(state, entry, from, to, at), true
+	case "documentsRequested":
+		if !cfg.IsNotifyOrderDocuments() {
+			return "", "", false
+		}
+		return "documents", buildOrderDocumentsRequestedMessage(state, entry, from, at), true
+	default:
+		// 补材料后的恢复：documentsRequested → notPaid/checking。
+		if from == "documentsRequested" && (to == "notPaid" || to == "checking") {
+			if !cfg.IsNotifyOrderDocuments() {
+				return "", "", false
+			}
+			return "documents-resume", buildOrderDocumentsResumedMessage(state, entry, to, at), true
+		}
+	}
+	return "", "", false
+}
+
+// notifyOrderStatusTransition 在锁外按目标状态发通知。
+// 调用方必须已经在 HistoryMu 外，且已拿到写回后的条目快照。
+func notifyOrderStatusTransition(state *app.State, entry types.PurchaseHistoryEntry, from, to string, at time.Time) {
+	cfg := state.Config.Get()
+	kind, message, ok := orderStatusNotice(cfg, state, entry, from, to, at)
+	if !ok || !orderStatusNotifyAllowed(entry.ID, kind, at) {
+		return
+	}
+	notify.Broadcast(state, message, nil)
+}
+
+// buildOrderDeliveringMessage 订单进入交付中。
+// from==notPaid 是无需付款的订单（0 元/额度单），不要写“OVH 已确认付款”。
+func buildOrderDeliveringMessage(state *app.State, entry types.PurchaseHistoryEntry, from string, at time.Time) string {
+	title := "🚚 OVH 订单已验证，服务器交付中"
+	tail := "OVH 已确认付款，正在交付服务器，通常几分钟到几小时完成。"
+	if from == "notPaid" {
+		title = "🚚 OVH 订单已进入交付"
+		tail = "该订单无需付款，已直接进入交付流程。"
+	}
 	return buildOrderStatusMessage(state, entry, at,
-		"🚚 OVH 订单已验证，服务器交付中",
+		title,
 		"（订单验证完成）",
 		"（下单 → 交付中）",
 		orderStatusElapsed(entry.PurchaseTime, at),
-		"OVH 已确认付款，正在交付服务器，通常几分钟到几小时完成。")
+		tail)
 }
 
-// buildOrderDeliveredMessage 服务器交付完成:订单从 delivering 进入 delivered。
+// buildOrderDeliveredMessage 订单交付完成。
 //
-// 耗时算"交付中 → 已交付"的增量;老订单没有 DeliveringAt(这个字段是后加的,
-// 也可能直接跳过 delivering),回退用下单时间算总耗时,并在文案里说明口径。
-func buildOrderDeliveredMessage(state *app.State, entry types.PurchaseHistoryEntry, at time.Time) string {
+// 耗时优先用“交付中 → 已交付”的增量；从 checking 直接跳到 delivered、
+// 或老订单没有 DeliveringAt 时，回退“下单 → 已交付”的总耗时。
+func buildOrderDeliveredMessage(state *app.State, entry types.PurchaseHistoryEntry, from string, at time.Time) string {
+	tail := "服务器已交付，可以到控制台查看并开始使用了。"
 	start := entry.DeliveringAt
 	label := "（交付中 → 已交付）"
-	if strings.TrimSpace(start) == "" {
+	if strings.TrimSpace(start) == "" || from == "checking" || from == "notPaid" {
 		start = entry.PurchaseTime
 		label = "（下单 → 已交付）"
+		switch from {
+		case "checking":
+			tail = "付款核验通过后直接完成交付，服务器可以到控制台查看并使用。"
+		case "notPaid":
+			tail = "该订单无需付款，已直接完成交付，服务器可以到控制台查看并使用。"
+		}
 	}
 	return buildOrderStatusMessage(state, entry, at,
 		"✅ OVH 订单已交付完成",
 		"（订单交付完成）",
 		label,
 		orderStatusElapsed(start, at),
-		"服务器已交付，可以到控制台查看并开始使用了。")
+		tail)
+}
+
+// buildOrderCancelledMessage 订单取消/取消中。状态里没有原因字段，标题
+// 只写事实，正文写阶段（由 from 决定），原因只作为“常见原因”提示。
+func buildOrderCancelledMessage(state *app.State, entry types.PurchaseHistoryEntry, from, to string, at time.Time) string {
+	title := "⚠️ OVH 订单已取消"
+	if to == "cancelling" {
+		title = "⚠️ OVH 订单正在取消"
+	}
+	stage, reason := orderStatusCancelStage(from)
+	tail := "阶段: " + stage + "\n" +
+		"常见原因: " + reason + "\n" +
+		"如已扣款，请到 OVH 订单页核对退款状态。"
+	return buildOrderStatusMessage(state, entry, at,
+		title,
+		"（取消确认）",
+		"（下单 → 取消）",
+		orderStatusElapsed(entry.PurchaseTime, at),
+		tail)
+}
+
+func orderStatusCancelStage(from string) (stage, reason string) {
+	switch from {
+	case "notPaid":
+		return "未付款（待付款期结束）", "超过付款期限未付款；也可能是在 OVH 侧主动取消。"
+	case "checking":
+		return "付款核验之后", "付款验证未通过、风控拦截或退款，以 OVH 订单页为准。"
+	case "delivering":
+		return "交付过程中", "资源不足/无货、OVH 侧取消或退款，以 OVH 订单页为准。"
+	case "documentsRequested":
+		return "补充材料阶段", "材料未在期限内提交、审核未通过或订单被取消，以 OVH 订单页为准。"
+	default:
+		return "订单处理过程中", "具体原因以 OVH 订单页为准。"
+	}
+}
+
+// buildOrderDocumentsRequestedMessage 需要补材料。
+func buildOrderDocumentsRequestedMessage(state *app.State, entry types.PurchaseHistoryEntry, from string, at time.Time) string {
+	stage, action := orderStatusDocumentsStage(from)
+	tail := "阶段: " + stage + "\n" + action
+	return buildOrderStatusMessage(state, entry, at,
+		"📝 OVH 订单需要补充材料",
+		"（需补材料确认）",
+		"（下单 → 需补材料）",
+		orderStatusElapsed(entry.PurchaseTime, at),
+		tail)
+}
+
+func orderStatusDocumentsStage(from string) (stage, action string) {
+	switch from {
+	case "notPaid":
+		return "下单后、付款前", "请到 OVH 订单页查看并提交所需材料；材料通过后会继续付款流程。"
+	case "checking":
+		return "付款核验之后", "请到 OVH 订单页查看并提交所需材料；材料通过后会继续核验/交付。"
+	case "delivering":
+		return "交付过程中", "请到 OVH 订单页查看并提交所需材料，以免影响交付。"
+	default:
+		return "订单处理过程中", "请到 OVH 订单页查看并提交所需材料。"
+	}
+}
+
+// buildOrderDocumentsResumedMessage 补材料后回到待付款/付款核验。
+func buildOrderDocumentsResumedMessage(state *app.State, entry types.PurchaseHistoryEntry, to string, at time.Time) string {
+	stage := "材料已提交"
+	action := "请到 OVH 订单页查看最新进度。"
+	switch to {
+	case "notPaid":
+		stage = "材料已提交，回到待付款"
+		action = "请到 OVH 订单页继续完成付款。"
+	case "checking":
+		stage = "材料已提交，进入付款核验"
+		action = "正在等待 OVH 审核，审核通过后会继续交付。"
+	}
+	return buildOrderStatusMessage(state, entry, at,
+		"📄 OVH 订单材料已提交",
+		"（材料状态更新）",
+		"",
+		"",
+		"阶段: "+stage+"\n"+action)
 }
 
 // buildOrderStatusMessage 两条通知共用的版式。

@@ -32,16 +32,22 @@ func newOrderStatusTestState(t *testing.T) *app.State {
 
 func TestOrderStatusNoticeSwitchesDefaultOn(t *testing.T) {
 	cfg := types.Config{}
-	if !cfg.IsNotifyOrderVerified() {
-		t.Fatal("付款校验通知默认应为开")
-	}
-	if !cfg.IsNotifyOrderDelivered() {
-		t.Fatal("付款交付通知默认应为开")
+	for name, on := range map[string]bool{
+		"付款校验": cfg.IsNotifyOrderVerified(),
+		"付款交付": cfg.IsNotifyOrderDelivered(),
+		"取消":   cfg.IsNotifyOrderCancelled(),
+		"补材料":  cfg.IsNotifyOrderDocuments(),
+	} {
+		if !on {
+			t.Fatalf("%s通知默认应为开", name)
+		}
 	}
 	off := false
 	cfg.NotifyOrderVerified = &off
 	cfg.NotifyOrderDelivered = &off
-	if cfg.IsNotifyOrderVerified() || cfg.IsNotifyOrderDelivered() {
+	cfg.NotifyOrderCancelled = &off
+	cfg.NotifyOrderDocuments = &off
+	if cfg.IsNotifyOrderVerified() || cfg.IsNotifyOrderDelivered() || cfg.IsNotifyOrderCancelled() || cfg.IsNotifyOrderDocuments() {
 		t.Fatal("显式关闭后不应再发")
 	}
 }
@@ -123,7 +129,7 @@ func TestBuildOrderVerifiedMessage(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 27, 21, 5, 0, 0, orderStatusLocation)
 
-	msg := buildOrderVerifiedMessage(st, entry, at)
+	msg := buildOrderDeliveringMessage(st, entry, "checking", at)
 	for _, want := range []string{
 		"🚚 OVH 订单已验证，服务器交付中",
 		"账户: 主号",
@@ -154,7 +160,7 @@ func TestBuildOrderDeliveredMessageUsesDeliveringAt(t *testing.T) {
 	}
 	at := time.Date(2026, 11, 27, 22, 40, 12, 0, orderStatusLocation)
 
-	msg := buildOrderDeliveredMessage(st, entry, at)
+	msg := buildOrderDeliveredMessage(st, entry, "delivering", at)
 	for _, want := range []string{
 		"✅ OVH 订单已交付完成",
 		"时间: 2026-11-27 22:40（订单交付完成）",
@@ -168,9 +174,137 @@ func TestBuildOrderDeliveredMessageUsesDeliveringAt(t *testing.T) {
 
 	// 老订单没有 DeliveringAt：回退总耗时，并把口径写清楚。
 	entry.DeliveringAt = ""
-	msg = buildOrderDeliveredMessage(st, entry, at)
+	msg = buildOrderDeliveredMessage(st, entry, "delivering", at)
 	if !strings.Contains(msg, "耗时: 1 小时 53 分 44 秒（下单 → 已交付）") {
 		t.Fatalf("缺少回退耗时:\n%s", msg)
+	}
+}
+
+func TestOrderStatusNoticeRouting(t *testing.T) {
+	st := newOrderStatusTestState(t)
+	at := time.Date(2026, 11, 27, 21, 5, 0, 0, orderStatusLocation)
+	entry := types.PurchaseHistoryEntry{ID: "h1", AccountID: "eu", OrderID: "12345678", PlanCode: "KS-LE-1", Datacenter: "GRA", PurchaseTime: "2026-11-27T20:46:28"}
+	cases := []struct {
+		name                string
+		from, to            string
+		wantOK              bool
+		wantKind, wantTitle string
+	}{
+		{"checking → delivering", "checking", "delivering", true, "verified", "🚚 OVH 订单已验证，服务器交付中"},
+		{"notPaid → delivering", "notPaid", "delivering", true, "verified", "🚚 OVH 订单已进入交付"},
+		{"delivering → delivered", "delivering", "delivered", true, "delivered", "✅ OVH 订单已交付完成"},
+		{"checking → delivered 跳变", "checking", "delivered", true, "delivered", "✅ OVH 订单已交付完成"},
+		{"notPaid → cancelled", "notPaid", "cancelled", true, "cancelled", "⚠️ OVH 订单已取消"},
+		{"checking → cancelling", "checking", "cancelling", true, "cancelled", "⚠️ OVH 订单正在取消"},
+		{"delivering → cancelled", "delivering", "cancelled", true, "cancelled", "⚠️ OVH 订单已取消"},
+		{"documentsRequested → cancelled", "documentsRequested", "cancelled", true, "cancelled", "⚠️ OVH 订单已取消"},
+		{"notPaid → documentsRequested", "notPaid", "documentsRequested", true, "documents", "📝 OVH 订单需要补充材料"},
+		{"checking → documentsRequested", "checking", "documentsRequested", true, "documents", "📝 OVH 订单需要补充材料"},
+		{"delivering → documentsRequested", "delivering", "documentsRequested", true, "documents", "📝 OVH 订单需要补充材料"},
+		{"documentsRequested → notPaid", "documentsRequested", "notPaid", true, "documents-resume", "📄 OVH 订单材料已提交"},
+		{"documentsRequested → checking", "documentsRequested", "checking", true, "documents-resume", "📄 OVH 订单材料已提交"},
+		{"cancelling → cancelled 过渡", "cancelling", "cancelled", false, "", ""},
+		{"unknown → cancelled", "unknown", "cancelled", false, "", ""},
+		{"checking → unknown", "checking", "unknown", false, "", ""},
+		{"notPaid → checking", "notPaid", "checking", false, "", ""},
+		{"首次接上状态", "", "delivered", false, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, msg, ok := orderStatusNotice(types.Config{}, st, entry, tc.from, tc.to, at)
+			if ok != tc.wantOK {
+				t.Fatalf("ok=%v, want %v", ok, tc.wantOK)
+			}
+			if !ok {
+				return
+			}
+			if kind != tc.wantKind {
+				t.Fatalf("kind=%q, want %q", kind, tc.wantKind)
+			}
+			if !strings.Contains(msg, tc.wantTitle) {
+				t.Fatalf("通知缺少标题 %q:\n%s", tc.wantTitle, msg)
+			}
+		})
+	}
+}
+
+func TestOrderStatusNoticeRespectsSwitches(t *testing.T) {
+	st := newOrderStatusTestState(t)
+	entry := types.PurchaseHistoryEntry{ID: "h1", OrderID: "123"}
+	off := false
+	cfg := types.Config{NotifyOrderCancelled: &off}
+	if _, _, ok := orderStatusNotice(cfg, st, entry, "notPaid", "cancelled", time.Now()); ok {
+		t.Fatal("关闭取消通知后不应再发")
+	}
+	cfg = types.Config{NotifyOrderDocuments: &off}
+	if _, _, ok := orderStatusNotice(cfg, st, entry, "notPaid", "documentsRequested", time.Now()); ok {
+		t.Fatal("关闭补材料通知后不应再发")
+	}
+	if _, _, ok := orderStatusNotice(cfg, st, entry, "documentsRequested", "checking", time.Now()); ok {
+		t.Fatal("关闭补材料通知后恢复通知也不应再发")
+	}
+}
+
+func TestOrderStatusNotifyDedupWindow(t *testing.T) {
+	resetOrderStatusNotifyState()
+	defer resetOrderStatusNotifyState()
+	at := time.Date(2026, 11, 27, 21, 5, 0, 0, orderStatusLocation)
+	if !orderStatusNotifyAllowed("h1", "documents", at) {
+		t.Fatal("第一次应放行")
+	}
+	if orderStatusNotifyAllowed("h1", "documents", at.Add(30*time.Minute)) {
+		t.Fatal("窗口内同类通知不应重复")
+	}
+	if !orderStatusNotifyAllowed("h1", "documents", at.Add(2*time.Hour)) {
+		t.Fatal("超过窗口后应重新放行")
+	}
+	if !orderStatusNotifyAllowed("h2", "documents", at.Add(time.Minute)) {
+		t.Fatal("不同订单不应互相去重")
+	}
+}
+
+func TestBuildOrderCancelledMessage(t *testing.T) {
+	st := newOrderStatusTestState(t)
+	entry := types.PurchaseHistoryEntry{AccountID: "eu", OrderID: "12345678", PlanCode: "KS-LE-1", Datacenter: "GRA", PurchaseTime: "2026-11-27T20:46:28"}
+	at := time.Date(2026, 11, 27, 22, 40, 0, 0, orderStatusLocation)
+	msg := buildOrderCancelledMessage(st, entry, "checking", "cancelled", at)
+	for _, want := range []string{
+		"⚠️ OVH 订单已取消",
+		"时间: 2026-11-27 22:40（取消确认）",
+		"耗时: 1 小时 53 分 32 秒（下单 → 取消）",
+		"阶段: 付款核验之后",
+		"常见原因: 付款验证未通过、风控拦截或退款，以 OVH 订单页为准。",
+		"如已扣款，请到 OVH 订单页核对退款状态。",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("取消通知缺少 %q:\n%s", want, msg)
+		}
+	}
+	if msg := buildOrderCancelledMessage(st, entry, "checking", "cancelling", at); !strings.Contains(msg, "⚠️ OVH 订单正在取消") {
+		t.Fatalf("取消中标题应区分:\n%s", msg)
+	}
+}
+
+func TestBuildOrderDocumentsMessages(t *testing.T) {
+	st := newOrderStatusTestState(t)
+	entry := types.PurchaseHistoryEntry{AccountID: "eu", OrderID: "12345678", PurchaseTime: "2026-11-27T20:46:28"}
+	at := time.Date(2026, 11, 27, 21, 30, 0, 0, orderStatusLocation)
+	msg := buildOrderDocumentsRequestedMessage(st, entry, "checking", at)
+	for _, want := range []string{
+		"📝 OVH 订单需要补充材料",
+		"时间: 2026-11-27 21:30（需补材料确认）",
+		"阶段: 付款核验之后",
+		"请到 OVH 订单页查看并提交所需材料；材料通过后会继续核验/交付。",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("补材料通知缺少 %q:\n%s", want, msg)
+		}
+	}
+	if msg := buildOrderDocumentsResumedMessage(st, entry, "notPaid", at); !strings.Contains(msg, "阶段: 材料已提交，回到待付款") || !strings.Contains(msg, "请到 OVH 订单页继续完成付款。") {
+		t.Fatalf("回到待付款的通知不对:\n%s", msg)
+	}
+	if msg := buildOrderDocumentsResumedMessage(st, entry, "checking", at); !strings.Contains(msg, "阶段: 材料已提交，进入付款核验") {
+		t.Fatalf("进入付款核验的通知不对:\n%s", msg)
 	}
 }
 
