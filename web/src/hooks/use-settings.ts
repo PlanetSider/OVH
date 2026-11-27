@@ -54,6 +54,14 @@ export interface SettingsConfig {
   meowEnabled?: boolean;
 
   /**
+   * 订单状态通知开关（都在「抢购参数」里）。undefined / true 都按「开」处理，
+   * 只有显式 false 才不发；两条是独立的：付款校验（checking → delivering）
+   * 和付款交付（delivering → delivered）关注点不同。
+   */
+  notifyOrderVerified?: boolean;
+  notifyOrderDelivered?: boolean;
+
+  /**
    * 每日定时播报。分类开关用 *bool 语义：后端缺省时按「开」处理，
    * 这里用 undefined 表示用户没动过，保存时原样传回。
    */

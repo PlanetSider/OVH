@@ -77,10 +77,10 @@ const SECTIONS = [
   { id: "password", icon: KeyRound, label: "settings.sections.password" },
   { id: "appearance", icon: Palette, label: "settings.sections.appearance" },
   { id: "display", icon: Eye, label: "settings.sections.display" },
-  { id: "feishu", icon: MessageSquare, label: "settings.sections.feishu" },
   { id: "accounts", icon: Globe, label: "settings.sections.accounts" },
   { id: "purchase", icon: Timer, label: "settings.sections.purchase" },
   { id: "telegram", icon: Send, label: "settings.sections.telegram" },
+  { id: "feishu", icon: MessageSquare, label: "settings.sections.feishu" },
   { id: "notify", icon: BellRing, label: "settings.sections.notify" },
   { id: "broadcast", icon: CalendarClock, label: "settings.sections.broadcast" },
   { id: "app", icon: Smartphone, label: "settings.sections.app" },
@@ -333,6 +333,32 @@ function PurchaseSection({
         )}
       </Field>
 
+      <Field
+        label={t("settings.purchase.verifiedNotifyLabel")}
+        hint={t("settings.purchase.verifiedNotifyHint")}
+      >
+        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Switch
+            checked={form.notifyOrderVerified ?? true}
+            onCheckedChange={(v) => set("notifyOrderVerified", v)}
+          />
+          {t("settings.purchase.notifyEnabled")}
+        </label>
+      </Field>
+
+      <Field
+        label={t("settings.purchase.deliveredNotifyLabel")}
+        hint={t("settings.purchase.deliveredNotifyHint")}
+      >
+        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <Switch
+            checked={form.notifyOrderDelivered ?? true}
+            onCheckedChange={(v) => set("notifyOrderDelivered", v)}
+          />
+          {t("settings.purchase.notifyEnabled")}
+        </label>
+      </Field>
+
       <div className="rounded-2xl border border-border bg-secondary/30 px-4 py-3 text-[12px] text-muted-foreground">
         {t("settings.purchase.onlyNewPre")}<b className="text-foreground">{t("settings.purchase.onlyNewBold")}</b>{t("settings.purchase.onlyNewPost")}
       </div>
@@ -341,7 +367,7 @@ function PurchaseSection({
 }
 
 /**
- * 价格显示：原币 + 人民币参考价 / 只显示原币。
+ * 价格显示：只显示原币种 / 原币种 + 人民币。
  *
  * 开关存后端 Config 而不是 localStorage —— 同一份判据还要给通知
  * (TG / 飞书 / webhook)使用。两处各存一份必然出现"界面关了、通知里还带着
@@ -358,8 +384,8 @@ function DisplaySection({
   // 空/未知一律按 both，与后端 types.NormalizeDisplayMode 同一口径。
   const current = form.displayMode === "off" ? "off" : "both";
   const options = [
-    { value: "both", label: t("settings.display.bothLabel"), desc: t("settings.display.bothDesc") },
     { value: "off", label: t("settings.display.offLabel"), desc: t("settings.display.offDesc") },
+    { value: "both", label: t("settings.display.bothLabel"), desc: t("settings.display.bothDesc") },
   ];
   return (
     <Section title={t("settings.display.title")}>

@@ -68,6 +68,16 @@ type Config struct {
 	ServerChanEnabled *bool `json:"serverChanEnabled,omitempty"`
 	MeowEnabled       *bool `json:"meowEnabled,omitempty"`
 
+	// —— 订单状态通知 ——
+	//
+	// 付款校验 / 付款交付是两条不同的消息,用户可能只关心最终结果:
+	//   - 付款校验:OVH 收到钱并核验通过、订单进入交付中(checking → delivering);
+	//   - 付款交付:服务器真的交付完成(delivering → delivered)。
+	// 默认开:升级后老用户的订单状态变化本来就该收到通知,关掉是自己选择。
+	// 和通道开关一样用 *bool,nil 不能区分"没配过"和"主动关掉"。
+	NotifyOrderVerified  *bool `json:"notifyOrderVerified,omitempty"`
+	NotifyOrderDelivered *bool `json:"notifyOrderDelivered,omitempty"`
+
 	// —— 定时播报（每日一次，把当前任务/订阅/战报发到所有已配置的通知通道） ——
 	//
 	// 为什么用 *bool 而不是 bool：旧配置里根本没有这些键，读出来是零值 false。
@@ -175,6 +185,16 @@ func (c Config) IsServerChanEnabled() bool {
 
 func (c Config) IsMeowEnabled() bool {
 	return flagDefault(c.MeowEnabled, true)
+}
+
+// IsNotifyOrderVerified 付款校验通过(订单进入交付中)的通知开关,默认开。
+func (c Config) IsNotifyOrderVerified() bool {
+	return flagDefault(c.NotifyOrderVerified, true)
+}
+
+// IsNotifyOrderDelivered 订单交付完成的通知开关,默认开。
+func (c Config) IsNotifyOrderDelivered() bool {
+	return flagDefault(c.NotifyOrderDelivered, true)
 }
 
 // IsTaskBroadcastEnabled 每日定时播报总开关（默认关）。
@@ -400,6 +420,10 @@ type PurchaseHistoryEntry struct {
 	OrderStatus string `json:"orderStatus,omitempty"`
 	// OrderStatusAt 上次刷新状态的时间,给节流和"这是多久以前的状态"用
 	OrderStatusAt string `json:"orderStatusAt,omitempty"`
+	// DeliveringAt 首次进入 delivering 的时间。
+	// 交付完成通知里的"交付中 → 已交付"耗时靠它算;老订单没有这个字段时
+	// 回退用 PurchaseTime 算总耗时,不至于显示一条异常的负数或空值。
+	DeliveringAt string `json:"deliveringAt,omitempty"`
 }
 
 // PhaseTiming 抢购链路上一个阶段的墙钟耗时

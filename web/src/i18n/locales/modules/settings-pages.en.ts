@@ -63,14 +63,20 @@ const pack: SettingsPagesPack = {
       onlyNewBold: "created afterwards",
       onlyNewPost:
         ". Tasks already running in the queue carry their own interval; to change a single task, tap its seconds on the Order Queue page.",
+      notifyEnabled: "Enabled",
+      verifiedNotifyLabel: "Payment verification notification",
+      verifiedNotifyHint:
+        "Sends a notification when OVH confirms the payment and the order enters delivery. Turn off to keep only the delivery-completed notification.",
+      deliveredNotifyLabel: "Delivery notification",
+      deliveredNotifyHint: "Sends a notification when the server delivery completes.",
     },
     display: {
       title: "Price display",
-      bothLabel: "Original currency + CNY reference",
+      bothLabel: "Original currency + CNY",
       bothDesc:
         "Append an ≈¥ estimate (daily rate) after the original price; applies to both the UI and notifications",
       offLabel: "Original currency only",
-      offDesc: "No exchange-rate requests at all, and no CNY in notifications",
+      offDesc: "No exchange-rate requests at all, and only the original currency in notifications",
       footnote:
         "The reference price only helps gauge the magnitude. You are actually charged in the OVH account currency; your card may add conversion fees.",
     },

@@ -55,13 +55,19 @@ export const settingsPagesZh = {
       onlyNewBold: "之后新建",
       onlyNewPost:
         "的任务。已经在队列里跑的任务各自带着自己的间隔，要改单个任务去「抢购队列」页点那条任务的秒数。",
+      notifyEnabled: "启用",
+      verifiedNotifyLabel: "付款校验通知",
+      verifiedNotifyHint:
+        "OVH 确认收到付款、订单进入交付中时发送一条通知。关闭后只保留交付完成通知。",
+      deliveredNotifyLabel: "付款交付通知",
+      deliveredNotifyHint: "服务器交付完成时发送一条通知。",
     },
     display: {
       title: "价格显示",
-      bothLabel: "原币 + 人民币参考价",
-      bothDesc: "在原币价格后附 ≈¥（按每日汇率估算），界面与通知同时生效",
-      offLabel: "只显示原币",
-      offDesc: "完全不请求汇率，通知里也不附带人民币",
+      bothLabel: "原币种 + 人民币",
+      bothDesc: "在原币种价格后附 ≈¥（按每日汇率估算），界面与通知同时生效",
+      offLabel: "只显示原币种",
+      offDesc: "完全不请求汇率，界面与通知里都只显示原币种",
       footnote:
         "参考价只用来判断量级；实际扣款按 OVH 账户币种结算，信用卡可能另有汇兑成本。",
     },
