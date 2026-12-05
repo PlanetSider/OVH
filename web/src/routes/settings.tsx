@@ -630,16 +630,21 @@ function NotifySection({
         </p>
       </Field>
 
-      <Field
-        label={t("settings.notify.serverChanLabel")}
-        action={
-          <ChannelSwitch
-            checked={form.serverChanEnabled ?? true}
-            onChange={(v) => set("serverChanEnabled", v)}
-            label={t("settings.notify.channelEnabled")}
-          />
-        }
-      >
+      <div>
+        {/* 标题行按两列排：分类说明与下方分类输入框左对齐，启用开关贴行右端。 */}
+        <div className="mb-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="text-[13px] font-medium">{t("settings.notify.serverChanLabel")}</label>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] text-muted-foreground">
+              {t("settings.notify.serverChanTagsLabel")}
+            </span>
+            <ChannelSwitch
+              checked={form.serverChanEnabled ?? true}
+              onChange={(v) => set("serverChanEnabled", v)}
+              label={t("settings.notify.channelEnabled")}
+            />
+          </div>
+        </div>
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <Input
             className="flex-1"
@@ -648,10 +653,9 @@ function NotifySection({
             placeholder={t("settings.notify.serverChanPlaceholder")}
           />
           <Input
-            className="sm:w-44 shrink-0"
+            className="flex-1"
             value={form.serverChanTags || ""}
             onChange={(e) => set("serverChanTags", e.target.value)}
-            placeholder={t("settings.notify.serverChanTagsPlaceholder")}
             aria-label={t("settings.notify.serverChanTagsLabel")}
             maxLength={100}
           />
@@ -659,18 +663,22 @@ function NotifySection({
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.serverChanHint")}
         </p>
-      </Field>
+      </div>
 
-      <Field
-        label={t("settings.notify.meowLabel")}
-        action={
-          <ChannelSwitch
-            checked={form.meowEnabled ?? true}
-            onChange={(v) => set("meowEnabled", v)}
-            label={t("settings.notify.channelEnabled")}
-          />
-        }
-      >
+      <div>
+        <div className="mb-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="text-[13px] font-medium">{t("settings.notify.meowLabel")}</label>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] text-muted-foreground">
+              {t("settings.notify.meowCategoryLabel")}
+            </span>
+            <ChannelSwitch
+              checked={form.meowEnabled ?? true}
+              onChange={(v) => set("meowEnabled", v)}
+              label={t("settings.notify.channelEnabled")}
+            />
+          </div>
+        </div>
         <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <Input
             className="flex-1"
@@ -679,10 +687,9 @@ function NotifySection({
             placeholder={t("settings.notify.meowPlaceholder")}
           />
           <Input
-            className="sm:w-40 shrink-0"
+            className="flex-1"
             value={form.meowCategory || ""}
             onChange={(e) => set("meowCategory", e.target.value)}
-            placeholder={t("settings.notify.meowCategoryShortPlaceholder")}
             aria-label={t("settings.notify.meowCategoryLabel")}
             maxLength={10}
           />
@@ -693,7 +700,7 @@ function NotifySection({
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.meowCategoryHint")}
         </p>
-      </Field>
+      </div>
 
       <div className="rounded-2xl border border-border p-4 flex items-start justify-between gap-4">
         <div className="space-y-1 min-w-0">

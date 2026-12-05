@@ -125,9 +125,9 @@ export const settingsPagesZh = {
       serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
       serverChanHint:
         "从 Server酱³ 的 SendKey 页面直接复制完整 API 地址即可。它收的是 title / desp / tags 表单字段（desp 支持 markdown），右侧可填分类（官方参数 tags），多个用竖线 | 分隔。和上面的通用 Webhook 是两个独立通道，可以都填。",
-      serverChanTagsLabel: "Server酱³ 分类（标签）",
+      serverChanTagsLabel: "分类（可选）",
       serverChanTagsPlaceholder: "分类（可选，多个用 | 分隔）",
-      meowCategoryLabel: "MeoW 分类（可选）",
+      meowCategoryLabel: "分类（可选）",
       meowCategoryPlaceholder: "最多 10 个字，例如：补货告警",
       meowCategoryShortPlaceholder: "分类（可选）",
       meowCategoryHint:

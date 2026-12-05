@@ -134,9 +134,9 @@ const pack: SettingsPagesPack = {
       serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
       serverChanHint:
         "Copy the full API URL from the Server酱³ SendKey page. It receives title / desp / tags form fields (desp supports markdown); the optional category on the right (the official tags parameter) accepts several values separated by a vertical bar. This is a separate channel from the generic webhook above; both can be filled.",
-      serverChanTagsLabel: "Server酱³ category (tags)",
+      serverChanTagsLabel: "Category (optional)",
       serverChanTagsPlaceholder: "Category (optional, | separated)",
-      meowCategoryLabel: "MeoW category (optional)",
+      meowCategoryLabel: "Category (optional)",
       meowCategoryPlaceholder: "Up to 10 characters, e.g. restock alerts",
       meowCategoryShortPlaceholder: "Category (optional)",
       meowCategoryHint:
