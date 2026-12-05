@@ -449,13 +449,34 @@ function AppearanceSection() {
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, action, children }: { label: string; hint?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
-      <label className="block text-[13px] font-medium mb-1.5">{label}</label>
+      <div className="flex items-center justify-between gap-3 mb-1.5">
+        <label className="block text-[13px] font-medium">{label}</label>
+        {action}
+      </div>
       {children}
       {hint && <p className="text-[11px] text-muted-foreground mt-1">{hint}</p>}
     </div>
+  );
+}
+
+/** 通道启用开关。统一放标题行右侧,把每一行留给输入框本身。 */
+function ChannelSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0">
+      <Switch checked={checked} onCheckedChange={onChange} />
+      {label}
+    </label>
   );
 }
 
@@ -585,22 +606,21 @@ function NotifySection({
         )}
       </div>
 
-      <Field label={t("settings.notify.webhookLabel")}>
-        <div className="flex items-center gap-2">
-          <Input
-            className="flex-1"
-            value={form.notifyWebhookUrl || ""}
-            onChange={(e) => set("notifyWebhookUrl", e.target.value)}
-            placeholder={t("settings.notify.webhookPlaceholder")}
+      <Field
+        label={t("settings.notify.webhookLabel")}
+        action={
+          <ChannelSwitch
+            checked={form.webhookEnabled ?? true}
+            onChange={(v) => set("webhookEnabled", v)}
+            label={t("settings.notify.channelEnabled")}
           />
-          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0">
-            <Switch
-              checked={form.webhookEnabled ?? true}
-              onCheckedChange={(v) => set("webhookEnabled", v)}
-            />
-            {t("settings.notify.channelEnabled")}
-          </label>
-        </div>
+        }
+      >
+        <Input
+          value={form.notifyWebhookUrl || ""}
+          onChange={(e) => set("notifyWebhookUrl", e.target.value)}
+          placeholder={t("settings.notify.webhookPlaceholder")}
+        />
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.webhookHintPre")}<b>{t("settings.notify.webhookHintBold")}</b>{t("settings.notify.webhookHintMid")}
           <code className="mx-1 px-1 rounded bg-muted">text</code>
@@ -610,56 +630,66 @@ function NotifySection({
         </p>
       </Field>
 
-      <Field label={t("settings.notify.serverChanLabel")}>
-        <div className="flex items-center gap-2">
+      <Field
+        label={t("settings.notify.serverChanLabel")}
+        action={
+          <ChannelSwitch
+            checked={form.serverChanEnabled ?? true}
+            onChange={(v) => set("serverChanEnabled", v)}
+            label={t("settings.notify.channelEnabled")}
+          />
+        }
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <Input
             className="flex-1"
             value={form.serverChanUrl || ""}
             onChange={(e) => set("serverChanUrl", e.target.value)}
             placeholder={t("settings.notify.serverChanPlaceholder")}
           />
-          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0">
-            <Switch
-              checked={form.serverChanEnabled ?? true}
-              onCheckedChange={(v) => set("serverChanEnabled", v)}
-            />
-            {t("settings.notify.channelEnabled")}
-          </label>
+          <Input
+            className="sm:w-44 shrink-0"
+            value={form.serverChanTags || ""}
+            onChange={(e) => set("serverChanTags", e.target.value)}
+            placeholder={t("settings.notify.serverChanTagsPlaceholder")}
+            aria-label={t("settings.notify.serverChanTagsLabel")}
+            maxLength={100}
+          />
         </div>
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.serverChanHint")}
         </p>
       </Field>
 
-      <Field label={t("settings.notify.meowLabel")}>
-        <div className="flex items-center gap-2">
+      <Field
+        label={t("settings.notify.meowLabel")}
+        action={
+          <ChannelSwitch
+            checked={form.meowEnabled ?? true}
+            onChange={(v) => set("meowEnabled", v)}
+            label={t("settings.notify.channelEnabled")}
+          />
+        }
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
           <Input
             className="flex-1"
             value={form.meowNickname || ""}
             onChange={(e) => set("meowNickname", e.target.value)}
             placeholder={t("settings.notify.meowPlaceholder")}
           />
-          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground shrink-0">
-            <Switch
-              checked={form.meowEnabled ?? true}
-              onCheckedChange={(v) => set("meowEnabled", v)}
-            />
-            {t("settings.notify.channelEnabled")}
-          </label>
+          <Input
+            className="sm:w-40 shrink-0"
+            value={form.meowCategory || ""}
+            onChange={(e) => set("meowCategory", e.target.value)}
+            placeholder={t("settings.notify.meowCategoryShortPlaceholder")}
+            aria-label={t("settings.notify.meowCategoryLabel")}
+            maxLength={10}
+          />
         </div>
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.meowHint")}
         </p>
-      </Field>
-
-      <Field label={t("settings.notify.meowCategoryLabel")}>
-        <Input
-          className="flex-1"
-          value={form.meowCategory || ""}
-          onChange={(e) => set("meowCategory", e.target.value)}
-          placeholder={t("settings.notify.meowCategoryPlaceholder")}
-          maxLength={10}
-        />
         <p className="text-[11px] text-muted-foreground mt-1">
           {t("settings.notify.meowCategoryHint")}
         </p>

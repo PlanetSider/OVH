@@ -60,8 +60,11 @@ type Config struct {
 
 	// ServerChanURL Server酱³ 的完整推送地址,形如
 	// https://<uid>.push.ft07.com/send/<sendkey>.send
-	// 参数是 title/desp,不是通用 JSON,所以不能塞进 NotifyWebhookURL。
+	// 参数是 title/desp/tags 表单,不是通用 JSON,所以不能塞进 NotifyWebhookURL。
 	ServerChanURL string `json:"serverChanUrl,omitempty"`
+	// ServerChanTags Server酱³ 的标签(官方叫 tags),多个用竖线 | 分隔;
+	// 不传或空白 = 不分类。
+	ServerChanTags string `json:"serverChanTags,omitempty"`
 	// MeowNickname MeoW 推送昵称,消息发到 https://api.chuckfang.com/<昵称>。
 	MeowNickname string `json:"meowNickname,omitempty"`
 	// MeowCategory MeoW 自定义分类名(可选)。新版 App 会按它在消息页的

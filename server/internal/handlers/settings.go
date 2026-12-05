@@ -63,6 +63,13 @@ func SaveSettings(state *app.State) gin.HandlerFunc {
 				return
 			}
 		}
+		// Server酱³ 的 tags 是"多标签用竖线分隔"的字符串,官方没给硬性长度,
+		// 但控制字符一定会把请求弄坏;100 字上限只是防手滑粘一整段正文。
+		newCfg.ServerChanTags = strings.TrimSpace(newCfg.ServerChanTags)
+		if msg := validateServerChanTags(newCfg.ServerChanTags); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": msg, "code": "E3CAC8036"})
+			return
+		}
 		// MeoW 分类名:官方要求 trim 后最多 10 个字,超长会被服务端整条拒绝(不截断)。
 		// 在保存这一步挡住,否则用户以为存好了,实际每条通知都失败且只有通道状态里能看到。
 		newCfg.MeowCategory = strings.TrimSpace(newCfg.MeowCategory)
@@ -190,6 +197,23 @@ func VerifyAuth(state *app.State) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{"valid": true})
 	}
+}
+
+// validateServerChanTags 校验 Server酱³ 的标签串:多个标签用竖线分隔,
+// 官方未给长度上限,这里只挡控制字符和明显的手滑(>100 字符)。
+func validateServerChanTags(tags string) string {
+	if tags == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(tags) > 100 {
+		return "Server酱³ 标签最多 100 个字符"
+	}
+	for _, r := range tags {
+		if unicode.IsControl(r) {
+			return "Server酱³ 标签不能包含换行或控制字符"
+		}
+	}
+	return ""
 }
 
 // validateMeowCategory 校验 MeoW 自定义分类:官方要求 trim 后最多 10 个字符,

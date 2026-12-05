@@ -51,6 +51,7 @@ export const apiEn: Record<ApiCode, string> = {
   "E3CAC8033": "The MeoW nickname cannot contain / \\ ? #",
   "E3CAC8034": "Invalid scheduled broadcast time",
   "E3CAC8035": "Invalid MeoW category (max 10 characters, no line breaks or control characters)",
+  "E3CAC8036": "Invalid Server酱³ tags (max 100 characters, no line breaks or control characters)",
   "E3D2DC322": "Missing enabled parameter",
   "E402DEEE0": "Account not found",
   "E40730223": "Retraction is irreversible (order refund + server deletion); confirm:true is required",

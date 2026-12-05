@@ -44,9 +44,11 @@ export interface SettingsConfig {
   feishuEnabled?: boolean;
   /**
    * Server酱³ 的完整推送地址（https://<uid>.push.ft07.com/send/<sendkey>.send）。
-   * 协议是 title/desp 表单，和 notifyWebhookUrl 的通用 JSON 不是一回事。
+   * 协议是 title/desp/tags 表单，和 notifyWebhookUrl 的通用 JSON 不是一回事。
    */
   serverChanUrl?: string;
+  /** Server酱³ 标签（官方参数 tags），多个用竖线 | 分隔；留空 = 不分类 */
+  serverChanTags?: string;
   /** MeoW 推送昵称，消息发到 https://api.chuckfang.com/<昵称> */
   meowNickname?: string;
   /** MeoW 自定义分类（可选）。新版 App 按它分组筛选；最多 10 个字，留空 = 不分类 */

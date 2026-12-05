@@ -229,11 +229,29 @@ func TestSendServerChanPostsTitleAndDesp(t *testing.T) {
 		io.WriteString(w, `{"code":0,"message":"ok"}`)
 	}))
 	defer srv.Close()
-	if err := sendServerChan(srv.URL, "24sk602 有货了"); err != nil {
+	if err := sendServerChan(srv.URL, "24sk602 有货了", ""); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if title == "" || desp != "24sk602 有货了" {
 		t.Fatalf("unexpected form: title=%q desp=%q", title, desp)
+	}
+}
+
+// tags 是官方可选参数:有值时按原样放进表单(多个标签用竖线分隔),
+// 空白值不发,免得对方把空串也记成一个标签。
+func TestSendServerChanIncludesTags(t *testing.T) {
+	var tags string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		tags = r.PostForm.Get("tags")
+		io.WriteString(w, `{"code":0,"message":"ok"}`)
+	}))
+	defer srv.Close()
+	if err := sendServerChan(srv.URL, "有货了", "  补货|OVH  "); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if tags != "补货|OVH" {
+		t.Fatalf("tags 应变 trim 后原样发出, got %q", tags)
 	}
 }
 
@@ -242,14 +260,14 @@ func TestSendServerChanBusinessError(t *testing.T) {
 		io.WriteString(w, `{"code":40001,"message":"bad sendkey"}`)
 	}))
 	defer srv.Close()
-	err := sendServerChan(srv.URL, "x")
+	err := sendServerChan(srv.URL, "x", "")
 	if err == nil || !strings.Contains(err.Error(), "40001") {
 		t.Fatalf("expected business error, got %v", err)
 	}
 }
 
 func TestSendServerChanRejectsNonHTTP(t *testing.T) {
-	if err := sendServerChan("ftp://example.com/send/x.send", "x"); err == nil {
+	if err := sendServerChan("ftp://example.com/send/x.send", "x", ""); err == nil {
 		t.Fatal("expected scheme error")
 	}
 }

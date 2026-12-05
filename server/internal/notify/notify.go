@@ -92,7 +92,7 @@ func BroadcastWithStatus(state *app.State, message string, replyMarkup map[strin
 	}
 	sc := Channel{Name: "Server酱³", Configured: strings.TrimSpace(cfg.ServerChanURL) != "" && cfg.IsServerChanEnabled()}
 	if sc.Configured {
-		if err := sendServerChan(cfg.ServerChanURL, message); err != nil {
+		if err := sendServerChan(cfg.ServerChanURL, message, cfg.ServerChanTags); err != nil {
 			sc.Detail = err.Error()
 			state.Logger.Warn("Server酱³ 通知发送失败: "+err.Error(), "notify")
 		} else {
@@ -232,9 +232,9 @@ func sendWebhook(webhookURL, message string) error {
 
 // sendServerChan 发到 Server酱³。
 //
-// 它的协议是 title/desp 两个表单字段(desp 支持 markdown),不是通用 JSON,
+// 它的协议是 title/desp/tags 表单字段(desp 支持 markdown),不是通用 JSON,
 // 所以不能复用 sendWebhook —— 硬塞进去只会发出一个对方不认识的 payload。
-func sendServerChan(apiURL, message string) error {
+func sendServerChan(apiURL, message, tags string) error {
 	u, err := url.Parse(strings.TrimSpace(apiURL))
 	if err != nil {
 		return fmt.Errorf("Server酱³ 地址无效: %w", err)
@@ -245,6 +245,10 @@ func sendServerChan(apiURL, message string) error {
 	form := url.Values{}
 	form.Set("title", "OVH 控制台")
 	form.Set("desp", message)
+	// tags 是官方可选参数,多个标签用竖线 | 分隔;空白值不发,免得对方把空串也记成一个标签。
+	if tag := strings.TrimSpace(tags); tag != "" {
+		form.Set("tags", tag)
+	}
 	req, err := http.NewRequest(http.MethodPost, u.String(), strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
@@ -393,7 +397,7 @@ func Status(state *app.State, verifyRemote bool) []Channel {
 	sc.Configured = scURL != "" && cfg.IsServerChanEnabled()
 	if sc.Configured {
 		if verifyRemote {
-			if err := sendServerChan(scURL, "OVH 控制台:通知通道连通性测试"); err != nil {
+			if err := sendServerChan(scURL, "OVH 控制台:通知通道连通性测试", cfg.ServerChanTags); err != nil {
 				sc.Detail = err.Error()
 			} else {
 				sc.OK = true
