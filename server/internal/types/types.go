@@ -21,6 +21,13 @@ type Config struct {
 	// 补货监控的全部价值就是"有货那一刻你能收到消息",单通道意味着 Telegram 一挂就全盲。
 	NotifyWebhookURL string `json:"notifyWebhookUrl,omitempty"`
 
+	// NotifyOrderUpdates 是否推送订单状态与交付进度变化(默认关闭;nil 视为 false)。
+	// 默认关:升级后不该突然多出一整类消息,用户在设置里自己打开。
+	NotifyOrderUpdates *bool `json:"notifyOrderUpdates,omitempty"`
+	// NotifyOrderExpiry 订单更新推送里是否包含「过期未付款」(默认关闭)。
+	// 抢购常常留下不打算付的单,EU 15 分钟就过期,逐单提醒只会刷屏;队列页已有待付款倒计时。
+	NotifyOrderExpiry *bool `json:"notifyOrderExpiry,omitempty"`
+
 	// DefaultRetryInterval 新建抢购任务的默认重试间隔(秒)。
 	// 网页弹窗、TG /buy、上架通知里的一键下单按钮不显式指定时都用它。
 	// 以前四条入队路径各写各的(30 / 30 / 30,前端弹窗还显示 60),用户既改不了也对不上。
@@ -67,17 +74,6 @@ type Config struct {
 	WebhookEnabled    *bool `json:"webhookEnabled,omitempty"`
 	ServerChanEnabled *bool `json:"serverChanEnabled,omitempty"`
 	MeowEnabled       *bool `json:"meowEnabled,omitempty"`
-
-	// —— 订单状态通知 ——
-	//
-	// 正常流程:付款校验(checking→delivering)、付款交付(delivering→delivered)。
-	// 负向/补材料:订单取消、补材料(含补完后的恢复),各自独立开关。
-	// 默认开:升级后老用户的订单状态变化本来就该收到通知,关掉是自己选择。
-	// 和通道开关一样用 *bool,nil 不能区分"没配过"和"主动关掉"。
-	NotifyOrderVerified  *bool `json:"notifyOrderVerified,omitempty"`
-	NotifyOrderDelivered *bool `json:"notifyOrderDelivered,omitempty"`
-	NotifyOrderCancelled *bool `json:"notifyOrderCancelled,omitempty"`
-	NotifyOrderDocuments *bool `json:"notifyOrderDocuments,omitempty"`
 
 	// —— 定时播报（每日一次，把当前任务/订阅/战报发到所有已配置的通知通道） ——
 	//
@@ -188,26 +184,6 @@ func (c Config) IsMeowEnabled() bool {
 	return flagDefault(c.MeowEnabled, true)
 }
 
-// IsNotifyOrderVerified 付款校验通过(订单进入交付中)的通知开关,默认开。
-func (c Config) IsNotifyOrderVerified() bool {
-	return flagDefault(c.NotifyOrderVerified, true)
-}
-
-// IsNotifyOrderDelivered 订单交付完成的通知开关,默认开。
-func (c Config) IsNotifyOrderDelivered() bool {
-	return flagDefault(c.NotifyOrderDelivered, true)
-}
-
-// IsNotifyOrderCancelled 订单取消的通知开关,默认开。
-func (c Config) IsNotifyOrderCancelled() bool {
-	return flagDefault(c.NotifyOrderCancelled, true)
-}
-
-// IsNotifyOrderDocuments 补材料及其恢复的通知开关,默认开。
-func (c Config) IsNotifyOrderDocuments() bool {
-	return flagDefault(c.NotifyOrderDocuments, true)
-}
-
 // IsTaskBroadcastEnabled 每日定时播报总开关（默认关）。
 func (c Config) IsTaskBroadcastEnabled() bool {
 	return flagDefault(c.TaskBroadcastEnabled, false)
@@ -276,6 +252,16 @@ func NormalizeFeishuDomain(s string) string {
 // 只是收不到授权命令。
 func (c Config) FeishuConfigured() bool {
 	return strings.TrimSpace(c.FeishuAppID) != "" && strings.TrimSpace(c.FeishuAppSecret) != ""
+}
+
+// OrderUpdateNotifyEnabled 返回是否开启订单更新推送；未显式配置（nil）时关闭。
+func (c Config) OrderUpdateNotifyEnabled() bool {
+	return c.NotifyOrderUpdates != nil && *c.NotifyOrderUpdates
+}
+
+// OrderExpiryNotifyEnabled 订单更新推送是否包含过期未付款提醒;未显式配置时关闭。
+func (c Config) OrderExpiryNotifyEnabled() bool {
+	return c.NotifyOrderExpiry != nil && *c.NotifyOrderExpiry
 }
 
 // DefaultConfig 默认配置
@@ -431,10 +417,6 @@ type PurchaseHistoryEntry struct {
 	OrderStatus string `json:"orderStatus,omitempty"`
 	// OrderStatusAt 上次刷新状态的时间,给节流和"这是多久以前的状态"用
 	OrderStatusAt string `json:"orderStatusAt,omitempty"`
-	// DeliveringAt 首次进入 delivering 的时间。
-	// 交付完成通知里的"交付中 → 已交付"耗时靠它算;老订单没有这个字段时
-	// 回退用 PurchaseTime 算总耗时,不至于显示一条异常的负数或空值。
-	DeliveringAt string `json:"deliveringAt,omitempty"`
 }
 
 // PhaseTiming 抢购链路上一个阶段的墙钟耗时

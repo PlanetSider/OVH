@@ -63,18 +63,6 @@ const pack: SettingsPagesPack = {
       onlyNewBold: "created afterwards",
       onlyNewPost:
         ". Tasks already running in the queue carry their own interval; to change a single task, tap its seconds on the Order Queue page.",
-      notifyEnabled: "Enabled",
-      verifiedNotifyLabel: "Payment verification notification",
-      verifiedNotifyHint:
-        "Sends a notification when OVH confirms the payment and the order enters delivery. Turn off to keep only the delivery-completed notification.",
-      deliveredNotifyLabel: "Delivery notification",
-      deliveredNotifyHint: "Sends a notification when the server delivery completes.",
-      cancelledNotifyLabel: "Cancellation notification",
-      cancelledNotifyHint:
-        "Sends a notification when an order is cancelled; the body names the stage it happened at (unpaid, after payment verification, during delivery, or during document review).",
-      documentsNotifyLabel: "Documents notification",
-      documentsNotifyHint:
-        "Sends a notification when OVH requests documents; a status update is also sent when the documents are submitted and the order returns to unpaid/payment verification.",
     },
     display: {
       title: "Price display",
@@ -155,6 +143,12 @@ const pack: SettingsPagesPack = {
       testHint:
         "Sends one message to every configured channel. Save settings before testing — the test uses the saved config, not what's in the input boxes",
       channelEnabled: "Enabled",
+
+      orderUpdatesLabel: "Order update notifications",
+      orderUpdatesHint:
+        "Checks the last 30 days of orders across all OVH accounts in the background and pushes changes (new order, paid, validated, delivering, delivered, documents requested, cancelled) to configured channels. Several changes on one account in a round become one message, and anything the sniper already announced isn't sent again. Orders in delivery are checked every minute, unpaid ones every 5 minutes. Off by default.",
+      orderExpiryLabel: "Include expired-unpaid alerts",
+      orderExpiryHint: "Also notify when an order passes its payment deadline unpaid. Sniping often leaves orders you don't plan to pay, so this is off by default; the unpaid countdown is on the snipe queue page.",
     },
     telegram: {
       title: "Telegram notifications",

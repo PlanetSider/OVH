@@ -333,57 +333,9 @@ function PurchaseSection({
         )}
       </Field>
 
-      <Field
-        label={t("settings.purchase.verifiedNotifyLabel")}
-        hint={t("settings.purchase.verifiedNotifyHint")}
-      >
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Switch
-            checked={form.notifyOrderVerified ?? true}
-            onCheckedChange={(v) => set("notifyOrderVerified", v)}
-          />
-          {t("settings.purchase.notifyEnabled")}
-        </label>
-      </Field>
 
-      <Field
-        label={t("settings.purchase.deliveredNotifyLabel")}
-        hint={t("settings.purchase.deliveredNotifyHint")}
-      >
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Switch
-            checked={form.notifyOrderDelivered ?? true}
-            onCheckedChange={(v) => set("notifyOrderDelivered", v)}
-          />
-          {t("settings.purchase.notifyEnabled")}
-        </label>
-      </Field>
 
-      <Field
-        label={t("settings.purchase.cancelledNotifyLabel")}
-        hint={t("settings.purchase.cancelledNotifyHint")}
-      >
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Switch
-            checked={form.notifyOrderCancelled ?? true}
-            onCheckedChange={(v) => set("notifyOrderCancelled", v)}
-          />
-          {t("settings.purchase.notifyEnabled")}
-        </label>
-      </Field>
 
-      <Field
-        label={t("settings.purchase.documentsNotifyLabel")}
-        hint={t("settings.purchase.documentsNotifyHint")}
-      >
-        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Switch
-            checked={form.notifyOrderDocuments ?? true}
-            onCheckedChange={(v) => set("notifyOrderDocuments", v)}
-          />
-          {t("settings.purchase.notifyEnabled")}
-        </label>
-      </Field>
 
       <div className="rounded-2xl border border-border bg-secondary/30 px-4 py-3 text-[12px] text-muted-foreground">
         {t("settings.purchase.onlyNewPre")}<b className="text-foreground">{t("settings.purchase.onlyNewBold")}</b>{t("settings.purchase.onlyNewPost")}
@@ -663,6 +615,31 @@ function NotifySection({
           {t("settings.notify.meowHint")}
         </p>
       </Field>
+
+      <div className="rounded-2xl border border-border p-4 flex items-start justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <div className="text-[13px] font-medium">{t("settings.notify.orderUpdatesLabel")}</div>
+          <p className="text-[11.5px] text-muted-foreground">{t("settings.notify.orderUpdatesHint")}</p>
+        </div>
+        <Switch
+          checked={form.notifyOrderUpdates ?? false}
+          onCheckedChange={(v) => set("notifyOrderUpdates", v)}
+          aria-label={t("settings.notify.orderUpdatesLabel")}
+        />
+      </div>
+      {form.notifyOrderUpdates && (
+        <div className="rounded-2xl border border-border p-4 flex items-start justify-between gap-4 -mt-2">
+          <div className="space-y-1 min-w-0">
+            <div className="text-[13px] font-medium">{t("settings.notify.orderExpiryLabel")}</div>
+            <p className="text-[11.5px] text-muted-foreground">{t("settings.notify.orderExpiryHint")}</p>
+          </div>
+          <Switch
+            checked={form.notifyOrderExpiry ?? false}
+            onCheckedChange={(v) => set("notifyOrderExpiry", v)}
+            aria-label={t("settings.notify.orderExpiryLabel")}
+          />
+        </div>
+      )}
 
       <div>
         <Button

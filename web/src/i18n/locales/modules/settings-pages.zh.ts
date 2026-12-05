@@ -55,18 +55,6 @@ export const settingsPagesZh = {
       onlyNewBold: "之后新建",
       onlyNewPost:
         "的任务。已经在队列里跑的任务各自带着自己的间隔，要改单个任务去「抢购队列」页点那条任务的秒数。",
-      notifyEnabled: "启用",
-      verifiedNotifyLabel: "付款校验通知",
-      verifiedNotifyHint:
-        "OVH 确认收到付款、订单进入交付中时发送一条通知。关闭后只保留交付完成通知。",
-      deliveredNotifyLabel: "付款交付通知",
-      deliveredNotifyHint: "服务器交付完成时发送一条通知。",
-      cancelledNotifyLabel: "取消通知",
-      cancelledNotifyHint:
-        "订单被取消时发送一条通知，正文会说明取消发生时的阶段（未付款、付款核验后、交付中或补材料阶段）。",
-      documentsNotifyLabel: "补材料通知",
-      documentsNotifyHint:
-        "订单需要补充材料时发送通知；材料提交后回到待付款/付款核验，也会发一条状态更新。",
     },
     display: {
       title: "价格显示",
@@ -145,6 +133,12 @@ export const settingsPagesZh = {
       sendTest: "发一条测试通知",
       testHint: "会往所有已配置的通道各发一条。先保存设置再测 —— 测的是已保存的配置，不是输入框里的",
       channelEnabled: "启用",
+
+      orderUpdatesLabel: "订单状态更新推送",
+      orderUpdatesHint:
+        "后台检查所有 OVH 账户近 30 天的订单，出现新订单、已付款、已验证、开始交付、已交付、需补资料或已取消等变化时推送到已配置的通道。同一账户一轮的多笔变化合成一条；抢购本身已通知过的不重复推送。交付中的订单每分钟查一次，待付款的每 5 分钟。默认关闭。",
+      orderExpiryLabel: "包含过期未付款提醒",
+      orderExpiryHint: "订单过了付款期限仍未付款时也推送。抢购常会留下不打算付款的订单，默认关闭；待付款倒计时在抢购队列页可以看到。",
     },
     telegram: {
       title: "Telegram 通知",
