@@ -382,6 +382,8 @@ func main() {
 		api.DELETE("/accounts/:id", handlers.DeleteAccountByID(state))
 		api.POST("/accounts/:id/set-default", handlers.SetDefaultAccountByID(state))
 		api.POST("/accounts/:id/verify", handlers.VerifyAccount(state))
+		// 凭据明文只在用户点「眼睛」时按需取,列表接口保持掩码
+		api.POST("/accounts/:id/reveal", handlers.RevealAccountCredentials(state))
 
 		// 快速下单端点 (监控的 auto-order 通过 HTTP 自调走它,前端也可直接调)
 		api.POST("/queue/quick-order", handlers.QuickOrder(state))

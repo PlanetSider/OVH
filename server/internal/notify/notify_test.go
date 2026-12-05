@@ -267,11 +267,50 @@ func TestSendMeowPostsJSON(t *testing.T) {
 	old := meowBaseURL
 	meowBaseURL = srv.URL
 	defer func() { meowBaseURL = old }()
-	if err := sendMeow("JohnDoe", "有货了"); err != nil {
+	if err := sendMeow("JohnDoe", "有货了", ""); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if path != "/JohnDoe" || body["msg"] != "有货了" || body["title"] == "" {
 		t.Fatalf("unexpected request: path=%q body=%v", path, body)
+	}
+}
+
+// 分类是可选字段:填了就必须原样出现在 JSON body 里(官方按 Unicode 字符计长度,
+// 前端/后端已各自校验),首尾空白要在发出前去掉。
+func TestSendMeowPostsCategory(t *testing.T) {
+	var body map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		io.WriteString(w, `{"status":200,"data":true,"msg":"发送成功"}`)
+	}))
+	defer srv.Close()
+	old := meowBaseURL
+	meowBaseURL = srv.URL
+	defer func() { meowBaseURL = old }()
+	if err := sendMeow("JohnDoe", "有货了", "  补货告警  "); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if body["category"] != "补货告警" {
+		t.Fatalf("category 应变 trim 后原样发出, got %q", body["category"])
+	}
+}
+
+// 没填分类时不能发空串:少了这个键,服务端的"未设置"和"设置了空值"才分得开。
+func TestSendMeowOmitsEmptyCategory(t *testing.T) {
+	var body map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		io.WriteString(w, `{"status":200,"data":true,"msg":"发送成功"}`)
+	}))
+	defer srv.Close()
+	old := meowBaseURL
+	meowBaseURL = srv.URL
+	defer func() { meowBaseURL = old }()
+	if err := sendMeow("JohnDoe", "有货了", "   "); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := body["category"]; ok {
+		t.Fatalf("空白分类不应发送 category 键, got %q", body["category"])
 	}
 }
 
@@ -283,14 +322,14 @@ func TestSendMeowBusinessError(t *testing.T) {
 	old := meowBaseURL
 	meowBaseURL = srv.URL
 	defer func() { meowBaseURL = old }()
-	err := sendMeow("Nobody", "x")
+	err := sendMeow("Nobody", "x", "")
 	if err == nil || !strings.Contains(err.Error(), "昵称未注册") {
 		t.Fatalf("expected business error, got %v", err)
 	}
 }
 
 func TestSendMeowRejectsBadNickname(t *testing.T) {
-	if err := sendMeow("a/b", "x"); err == nil {
+	if err := sendMeow("a/b", "x", ""); err == nil {
 		t.Fatal("expected nickname error")
 	}
 }

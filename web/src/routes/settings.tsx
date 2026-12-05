@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Settings as SettingsIcon, KeyRound, Globe, Send, Database, Save, AlertTriangle, CheckCircle2, Plus, Star, RotateCw, Trash2, Pencil, BellRing, RefreshCw, Radio, Network, Fingerprint, ShieldAlert, Radar, Ban, Activity, Timer, Palette, Eye, Sun, Moon, Monitor, MessageSquare, CalendarClock } from "lucide-react";
+import { Settings as SettingsIcon, KeyRound, Globe, Send, Database, Save, AlertTriangle, CheckCircle2, Plus, Star, RotateCw, Trash2, Pencil, BellRing, RefreshCw, Radio, Network, Fingerprint, ShieldAlert, Radar, Ban, Activity, Timer, Palette, Eye, EyeOff, Loader2, Sun, Moon, Monitor, MessageSquare, CalendarClock } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
 import { Section } from "@/routes/settings-sections";
 import { AppPairingSection } from "@/components/settings/AppPairingSection";
@@ -44,6 +44,7 @@ import {
   useDeleteAccount,
   useSetDefaultAccount,
   useVerifyAccount,
+  useRevealAccountCredentials,
   useProxyStatus,
   useProxyTest,
   useLastProxyTest,
@@ -458,6 +459,41 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+/** 密码框右侧的眼睛按钮。只管可见性,值从哪来由调用方决定。 */
+function RevealToggle({
+  shown,
+  onToggle,
+  busy,
+  showLabel,
+  hideLabel,
+}: {
+  shown: boolean;
+  onToggle: () => void;
+  busy?: boolean;
+  showLabel: string;
+  hideLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={busy}
+      aria-label={shown ? hideLabel : showLabel}
+      aria-pressed={shown}
+      title={shown ? hideLabel : showLabel}
+      className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      {busy ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : shown ? (
+        <EyeOff className="w-4 h-4" />
+      ) : (
+        <Eye className="w-4 h-4" />
+      )}
+    </button>
+  );
+}
+
 /**
  * 通知通道。
  *
@@ -616,6 +652,19 @@ function NotifySection({
         </p>
       </Field>
 
+      <Field label={t("settings.notify.meowCategoryLabel")}>
+        <Input
+          className="flex-1"
+          value={form.meowCategory || ""}
+          onChange={(e) => set("meowCategory", e.target.value)}
+          placeholder={t("settings.notify.meowCategoryPlaceholder")}
+          maxLength={10}
+        />
+        <p className="text-[11px] text-muted-foreground mt-1">
+          {t("settings.notify.meowCategoryHint")}
+        </p>
+      </Field>
+
       <div className="rounded-2xl border border-border p-4 flex items-start justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="text-[13px] font-medium">{t("settings.notify.orderUpdatesLabel")}</div>
@@ -677,6 +726,8 @@ function TelegramSection({
 }) {
   const { t } = useTranslation();
   const poll = useTelegramPoller();
+  // 只控制输入框的可见性,不改变值本身 —— 值从已保存配置里读回,本来就是明文。
+  const [showToken, setShowToken] = useState(false);
 
   // poller 整个对象可能缺(后端还没初始化) —— 那是"没问到状态",不是"停了"。
   // 混在一起会让用户去反复重启一个其实在正常跑的东西。
@@ -795,12 +846,21 @@ function TelegramSection({
       </div>
 
       <Field label="Bot Token">
-        <Input
-          type="password"
-          value={form.tgToken || ""}
-          onChange={(e) => set("tgToken", e.target.value)}
-          placeholder="123456:ABCdef..."
-        />
+        <div className="relative">
+          <Input
+            type={showToken ? "text" : "password"}
+            value={form.tgToken || ""}
+            onChange={(e) => set("tgToken", e.target.value)}
+            placeholder="123456:ABCdef..."
+            className="pr-10"
+          />
+          <RevealToggle
+            shown={showToken}
+            onToggle={() => setShowToken((v) => !v)}
+            showLabel={t("settings.telegram.showToken")}
+            hideLabel={t("settings.telegram.hideToken")}
+          />
+        </div>
       </Field>
       <Field label="Chat ID">
         <Input
@@ -1631,6 +1691,39 @@ function AccountDialog({ acc, onClose }: { acc?: OVHAccount; onClose: () => void
     proxyUrl: "",
     fingerprint: acc?.fingerprint || "default",
   });
+  // 已保存凭据的明文只在用户点「眼睛」时按需取一次,并且只活在这个弹窗里:
+  // 关闭即随组件卸载丢弃。列表接口(GET /accounts)始终只给掩码。
+  type CredKey = "appKey" | "appSecret" | "consumerKey";
+  const revealCreds = useRevealAccountCredentials();
+  const [revealed, setRevealed] = useState<{ appKey: string; appSecret: string; consumerKey: string } | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  const [shownCred, setShownCred] = useState<Record<CredKey, boolean>>({
+    appKey: false,
+    appSecret: false,
+    consumerKey: false,
+  });
+  const toggleCred = async (key: CredKey) => {
+    if (shownCred[key]) {
+      setShownCred((s) => ({ ...s, [key]: false }));
+      return;
+    }
+    // 输入框里已经有值(用户刚粘贴的)就直接显示;否则取一次已保存的明文回填。
+    if (!form[key].trim() && saved) {
+      setRevealing(true);
+      try {
+        const data = revealed ?? (await revealCreds.mutateAsync(saved.id));
+        if (!revealed) setRevealed(data);
+        setForm((p) => (p[key].trim() ? p : { ...p, [key]: data[key] }));
+      } catch {
+        toast.error(t("settings.accounts.revealFailed"));
+        return;
+      } finally {
+        setRevealing(false);
+      }
+    }
+    setShownCred((s) => ({ ...s, [key]: true }));
+  };
+
   // 「改回直连」标记。清代理只能靠显式提交空串(后端:不传 = 不改,"" = 清掉),
   // 而输入框留空是"保持不变" —— 没有这个开关,代理一旦配上就再也摘不掉了。
   const [clearProxy, setClearProxy] = useState(false);
@@ -1773,16 +1866,58 @@ function AccountDialog({ acc, onClose }: { acc?: OVHAccount; onClose: () => void
           {!isEdit && <OvhTokenGuide endpoint={endpointForZone(form.zone)} />}
 
           <Field label="APP KEY *" hint={isEdit ? undefined : t("settings.accounts.appKeyHint")}>
-            <Input type="password" value={form.appKey} onChange={(e) => set("appKey", e.target.value)}
-              placeholder={isEdit ? (acc?.appKey || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")} />
+            <div className="relative">
+              <Input
+                type={shownCred.appKey ? "text" : "password"}
+                value={form.appKey}
+                onChange={(e) => set("appKey", e.target.value)}
+                placeholder={isEdit ? (acc?.appKey || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")}
+                className="pr-10"
+              />
+              <RevealToggle
+                shown={shownCred.appKey}
+                onToggle={() => void toggleCred("appKey")}
+                busy={revealing && !form.appKey.trim()}
+                showLabel={t("settings.accounts.revealSaved")}
+                hideLabel={t("settings.accounts.hideSaved")}
+              />
+            </div>
           </Field>
           <Field label="APP SECRET *" hint={isEdit ? undefined : t("settings.accounts.appSecretHint")}>
-            <Input type="password" value={form.appSecret} onChange={(e) => set("appSecret", e.target.value)}
-              placeholder={isEdit ? (acc?.appSecret || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")} />
+            <div className="relative">
+              <Input
+                type={shownCred.appSecret ? "text" : "password"}
+                value={form.appSecret}
+                onChange={(e) => set("appSecret", e.target.value)}
+                placeholder={isEdit ? (acc?.appSecret || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")}
+                className="pr-10"
+              />
+              <RevealToggle
+                shown={shownCred.appSecret}
+                onToggle={() => void toggleCred("appSecret")}
+                busy={revealing && !form.appSecret.trim()}
+                showLabel={t("settings.accounts.revealSaved")}
+                hideLabel={t("settings.accounts.hideSaved")}
+              />
+            </div>
           </Field>
           <Field label="CONSUMER KEY *" hint={isEdit ? undefined : t("settings.accounts.consumerKeyHint")}>
-            <Input type="password" value={form.consumerKey} onChange={(e) => set("consumerKey", e.target.value)}
-              placeholder={isEdit ? (acc?.consumerKey || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")} />
+            <div className="relative">
+              <Input
+                type={shownCred.consumerKey ? "text" : "password"}
+                value={form.consumerKey}
+                onChange={(e) => set("consumerKey", e.target.value)}
+                placeholder={isEdit ? (acc?.consumerKey || t("settings.accounts.keepUnchangedPlaceholder")) : t("settings.accounts.copyFromOvhPlaceholder")}
+                className="pr-10"
+              />
+              <RevealToggle
+                shown={shownCred.consumerKey}
+                onToggle={() => void toggleCred("consumerKey")}
+                busy={revealing && !form.consumerKey.trim()}
+                showLabel={t("settings.accounts.revealSaved")}
+                hideLabel={t("settings.accounts.hideSaved")}
+              />
+            </div>
           </Field>
 
           {/* ── 出站配置 ───────────────────────────────────────────────── */}

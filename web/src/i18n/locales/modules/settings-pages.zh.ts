@@ -125,6 +125,10 @@ export const settingsPagesZh = {
       serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
       serverChanHint:
         "从 Server酱³ 的 SendKey 页面直接复制完整 API 地址即可。它收的是 title / desp 表单字段（desp 支持 markdown），和上面的通用 Webhook 是两个独立通道，可以都填。",
+      meowCategoryLabel: "MeoW 分类（可选）",
+      meowCategoryPlaceholder: "最多 10 个字，例如：补货告警",
+      meowCategoryHint:
+        "填了之后，新版 MeoW App 的消息页会按这个分类分组，可以单独筛选。留空 = 不分类；最多 10 个字（中英文都按单个字计），超长会在保存时被拒绝。",
       meowLabel: "MeoW 昵称（可选）",
       meowPlaceholder: "你的 MeoW 昵称",
       meowHint:
@@ -142,6 +146,8 @@ export const settingsPagesZh = {
     },
     telegram: {
       title: "Telegram 通知",
+      showToken: "显示 Bot Token",
+      hideToken: "隐藏 Bot Token",
       pollerTitle: "消息收取（长轮询）",
       pollerDescPre: "程序主动去 Telegram 拉消息，",
       pollerDescBold: "不需要公网地址和证书",
@@ -298,7 +304,10 @@ export const settingsPagesZh = {
       nameLabel: "账户名称 *",
       namePlaceholder: "主号 / 小号 A",
       keepCredentialsHint:
-        "下面三个凭据留空即保持不变。出于安全考虑，后端不再把已保存的凭据发回浏览器（只显示掩码），要更换请重新填写完整值。",
+        "下面三个凭据留空即保持不变。点右侧眼睛可以查看已保存的内容（会向本机后端取一次明文，只显示在当前弹窗里，关闭即丢弃）；要更换请直接填写完整值。",
+      revealSaved: "显示已保存的内容",
+      hideSaved: "隐藏已保存的内容",
+      revealFailed: "读取已保存凭据失败，请稍后重试",
       zoneLabel: "OVH 子公司 (Zone) *",
       zoneHint: "你的 OVH 账号注册在哪个国家/地区。Endpoint {{endpoint}} · IAM {{iam}} 由它自动派生",
       appKeyHint: "OVH 申请页上的 Application Key",

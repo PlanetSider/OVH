@@ -49,6 +49,8 @@ export interface SettingsConfig {
   serverChanUrl?: string;
   /** MeoW 推送昵称，消息发到 https://api.chuckfang.com/<昵称> */
   meowNickname?: string;
+  /** MeoW 自定义分类（可选）。新版 App 按它分组筛选；最多 10 个字，留空 = 不分类 */
+  meowCategory?: string;
   /**
    * 通道独立开关。undefined / true 都按「开」处理（后端 nil 同样默认开），
    * 只有显式 false 才停发；停用时保留配置，不必删掉地址。

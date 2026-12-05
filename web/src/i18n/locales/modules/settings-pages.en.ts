@@ -134,6 +134,10 @@ const pack: SettingsPagesPack = {
       serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
       serverChanHint:
         "Copy the full API URL from the Server酱³ SendKey page. It receives title / desp form fields (desp supports markdown). This is a separate channel from the generic webhook above; both can be filled.",
+      meowCategoryLabel: "MeoW category (optional)",
+      meowCategoryPlaceholder: "Up to 10 characters, e.g. restock alerts",
+      meowCategoryHint:
+        "When set, newer MeoW apps group messages by this category and let you filter by it. Leave empty for no category; at most 10 characters (CJK and Latin both count as one), longer values are rejected on save.",
       meowLabel: "MeoW nickname (optional)",
       meowPlaceholder: "Your MeoW nickname",
       meowHint:
@@ -152,6 +156,8 @@ const pack: SettingsPagesPack = {
     },
     telegram: {
       title: "Telegram notifications",
+      showToken: "Show Bot Token",
+      hideToken: "Hide Bot Token",
       pollerTitle: "Message polling (long polling)",
       pollerDescPre: "The program actively pulls messages from Telegram and ",
       pollerDescBold: "needs no public address or certificate",
@@ -327,7 +333,10 @@ const pack: SettingsPagesPack = {
       nameLabel: "Account name *",
       namePlaceholder: "Main / alt A",
       keepCredentialsHint:
-        "Leave the three credentials below empty to keep them unchanged. For security, the backend no longer sends saved credentials back to the browser (only masked values); to change one, re-enter the full value.",
+        "Leave the three credentials below empty to keep them unchanged. Click the eye on the right to view the saved value (the app fetches the plaintext once from the local backend and discards it when the dialog closes); to change one, enter the full value.",
+      revealSaved: "Show saved value",
+      hideSaved: "Hide saved value",
+      revealFailed: "Could not read the saved credentials. Please try again.",
       zoneLabel: "OVH subsidiary (Zone) *",
       zoneHint: "Which country/region your OVH account is registered in. Endpoint {{endpoint}} · IAM {{iam}} are derived from it automatically",
       appKeyHint: "The Application Key from the OVH application page",

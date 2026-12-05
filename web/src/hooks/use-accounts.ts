@@ -175,6 +175,23 @@ export function useSetDefaultAccount() {
   });
 }
 
+/**
+ * 读取已保存凭据的明文。
+ *
+ * 只有「用户在编辑弹窗里点了眼睛」才调用:列表接口(GET /accounts)保持掩码,
+ * 不把可用凭据塞进每一次列表响应。结果不缓存 —— 调用方用完即弃。
+ */
+export function useRevealAccountCredentials() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await api.post<{ appKey: string; appSecret: string; consumerKey: string }>(
+        `/accounts/${id}/reveal`,
+      );
+      return res.data;
+    },
+  });
+}
+
 /** 重新验证账户凭据(调 OVH /me) */
 export function useVerifyAccount() {
   return useMutation({

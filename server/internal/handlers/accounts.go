@@ -402,6 +402,33 @@ func SetDefaultAccountByID(state *app.State) gin.HandlerFunc {
 	}
 }
 
+// RevealAccountCredentials POST /api/accounts/:id/reveal
+// 按需返回已保存凭据的明文,只服务于「用户在编辑弹窗里点了眼睛」这一种场景。
+//
+// 为什么不并进 ListAccounts:那会让每一次账户列表请求都带上可用凭据,
+// 重新构成「打开任意网页就能读走 OVH 密钥」的链路。这里要求显式 POST,
+// 响应禁止缓存;前端拿到后只保留在当前弹窗的生命周期里,关闭即丢弃。
+func RevealAccountCredentials(state *app.State) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.Param("id")
+		acc, ok, err := state.DB.GetAccount(id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		if !ok {
+			c.JSON(http.StatusNotFound, gin.H{"error": "account not found"})
+			return
+		}
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusOK, gin.H{
+			"appKey":      acc.AppKey,
+			"appSecret":   acc.AppSecret,
+			"consumerKey": acc.ConsumerKey,
+		})
+	}
+}
+
 // VerifyAccount POST /api/accounts/:id/verify
 func VerifyAccount(state *app.State) gin.HandlerFunc {
 	return func(c *gin.Context) {

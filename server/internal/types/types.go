@@ -64,6 +64,9 @@ type Config struct {
 	ServerChanURL string `json:"serverChanUrl,omitempty"`
 	// MeowNickname MeoW 推送昵称,消息发到 https://api.chuckfang.com/<昵称>。
 	MeowNickname string `json:"meowNickname,omitempty"`
+	// MeowCategory MeoW 自定义分类名(可选)。新版 App 会按它在消息页的
+	// 「自定义分类」下拉里分组筛选;官方限制 trim 后最多 10 个字,超长整条拒绝。
+	MeowCategory string `json:"meowCategory,omitempty"`
 
 	// —— 通道开关 ——
 	// 用 *bool 而不是 bool：老配置里没有这几个字段，nil 必须按「开」处理，

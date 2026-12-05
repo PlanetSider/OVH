@@ -102,7 +102,7 @@ func BroadcastWithStatus(state *app.State, message string, replyMarkup map[strin
 	}
 	meow := Channel{Name: "MeoW", Configured: strings.TrimSpace(cfg.MeowNickname) != "" && cfg.IsMeowEnabled()}
 	if meow.Configured {
-		if err := sendMeow(cfg.MeowNickname, message); err != nil {
+		if err := sendMeow(cfg.MeowNickname, message, cfg.MeowCategory); err != nil {
 			meow.Detail = err.Error()
 			state.Logger.Warn("MeoW 通知发送失败: "+err.Error(), "notify")
 		} else {
@@ -286,7 +286,7 @@ var meowBaseURL = "https://api.chuckfang.com"
 
 // sendMeow 发到 MeoW。昵称在路径里,所以斜杠/问号这类字符直接拒绝,
 // 否则会把请求打到别的路径上。
-func sendMeow(nickname, message string) error {
+func sendMeow(nickname, message, category string) error {
 	nick := strings.TrimSpace(nickname)
 	if nick == "" {
 		return fmt.Errorf("MeoW 昵称未配置")
@@ -295,7 +295,13 @@ func sendMeow(nickname, message string) error {
 		return fmt.Errorf("MeoW 昵称不能包含 / \\ ? #")
 	}
 	endpoint := meowBaseURL + "/" + url.PathEscape(nick)
-	payload, err := json.Marshal(map[string]string{"title": "OVH 控制台", "msg": message})
+	payloadBody := map[string]string{"title": "OVH 控制台", "msg": message}
+	// category 是可选项:不传这个键就等于不分类。JSON 正文里的 category 优先于
+	// 查询参数,所以放 body 里最直接;空串/纯空白按官方语义等于不分类,不必发。
+	if cat := strings.TrimSpace(category); cat != "" {
+		payloadBody["category"] = cat
+	}
+	payload, err := json.Marshal(payloadBody)
 	if err != nil {
 		return err
 	}
@@ -407,7 +413,7 @@ func Status(state *app.State, verifyRemote bool) []Channel {
 	meow.Configured = meowNick != "" && cfg.IsMeowEnabled()
 	if meow.Configured {
 		if verifyRemote {
-			if err := sendMeow(meowNick, "OVH 控制台:通知通道连通性测试"); err != nil {
+			if err := sendMeow(meowNick, "OVH 控制台:通知通道连通性测试", cfg.MeowCategory); err != nil {
 				meow.Detail = err.Error()
 			} else {
 				meow.OK = true

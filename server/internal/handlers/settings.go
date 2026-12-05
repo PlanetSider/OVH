@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -60,6 +62,13 @@ func SaveSettings(state *app.State) gin.HandlerFunc {
 					"message": "Server酱³ 地址不合法,必须是完整的 http:// 或 https:// 地址", "code": "E3CAC8032"})
 				return
 			}
+		}
+		// MeoW 分类名:官方要求 trim 后最多 10 个字,超长会被服务端整条拒绝(不截断)。
+		// 在保存这一步挡住,否则用户以为存好了,实际每条通知都失败且只有通道状态里能看到。
+		newCfg.MeowCategory = strings.TrimSpace(newCfg.MeowCategory)
+		if msg := validateMeowCategory(newCfg.MeowCategory); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": msg, "code": "E3CAC8035"})
+			return
 		}
 		newCfg.MeowNickname = strings.TrimSpace(newCfg.MeowNickname)
 		if strings.ContainsAny(newCfg.MeowNickname, "/\\?#") {
@@ -181,6 +190,23 @@ func VerifyAuth(state *app.State) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusOK, gin.H{"valid": true})
 	}
+}
+
+// validateMeowCategory 校验 MeoW 自定义分类:官方要求 trim 后最多 10 个字符,
+// 且不能包含换行或控制字符;超长会被服务端整条拒绝,所以必须在保存时挡住。
+func validateMeowCategory(cat string) string {
+	if cat == "" {
+		return ""
+	}
+	if utf8.RuneCountInString(cat) > 10 {
+		return "MeoW 分类名最多 10 个字"
+	}
+	for _, r := range cat {
+		if unicode.IsControl(r) {
+			return "MeoW 分类名不能包含换行或控制字符"
+		}
+	}
+	return ""
 }
 
 // EndpointConfig GET /api/endpoint-config
