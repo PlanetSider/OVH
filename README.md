@@ -15,6 +15,8 @@ OVHcloud 独立服务器 / VPS / Eco 系列的**抢购 + 补货监控 + 生命�
 - **多 OVH 账户**：EU / US / CA 三区，账户维度隔离目录与下单，凭据 AES-256-GCM 加密落库
 - **通知通道**：Telegram、Webhook、飞书
 - **Telegram 机器人**：长轮询、文本下单、一键下单按钮（一次性 nonce + update_id 幂等）
+- **独服附加服务续费**：修改续费策略时可逐项开启内存 / 硬盘 / 带宽等附加服务的自动续费（来自上游 v0.4.45）
+- **客服工单附件**：公开工单 API 无附件字段，列表与详情提供「去 OVH 官网建单 / 补传附件」入口（来自上游 v0.4.46）
 - **在线自更新**：SHA256 校验 + 失败回滚（容器内自动禁用）
 
 技术栈：后端 Go 1.26 + Gin + SQLite（cgo / purego 双驱动），前端 Vite 7 + React 18 + TypeScript + TanStack Router/Query + Tailwind。
