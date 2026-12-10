@@ -130,10 +130,10 @@ const pack: SettingsPagesPack = {
       webhookHintMid: ". It sends a JSON POST, putting the same text into ",
       webhookHintPost:
         " fields at once — it doesn't guess which protocol your receiver speaks; DingTalk, Feishu, Bark and self-built endpoints can all read one of them. Note the “one-click order” button is Telegram-only; webhooks receive plain text.",
-      serverChanLabel: "Server酱³ URL (optional)",
-      serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
+      serverChanLabel: "Server酱 Max SendKey (optional)",
+      serverChanPlaceholder: "scx-<uid>-<token> or a full push URL",
       serverChanHint:
-        "Copy the full API URL from the Server酱³ SendKey page. It receives title / desp / tags form fields (desp supports markdown); the optional category on the right (the official tags parameter) accepts several values separated by a vertical bar. This is a separate channel from the generic webhook above; both can be filled.",
+        "Prefer the Server酱 Max SendKey (starts with scx-, case-sensitive). The app POSTs to https://<uid>.max.ft07.com/v1/send with Bearer auth; an existing full push URL keeps working. The category on the right maps to the official tags parameter; separate several values with a vertical bar. This is a separate channel from the generic webhook above; both can be filled.",
       serverChanTagsLabel: "Category (optional)",
       serverChanTagsPlaceholder: "Category (optional, | separated)",
       meowCategoryLabel: "Category (optional)",

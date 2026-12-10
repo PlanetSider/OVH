@@ -58,11 +58,11 @@ type Config struct {
 	// FeishuEnabled 临时停用开关。凭据还在、连接不建,用于排查问题时不丢配置。
 	FeishuEnabled bool `json:"feishuEnabled,omitempty"`
 
-	// ServerChanURL Server酱³ 的完整推送地址,形如
-	// https://<uid>.push.ft07.com/send/<sendkey>.send
-	// 参数是 title/desp/tags 表单,不是通用 JSON,所以不能塞进 NotifyWebhookURL。
+	// ServerChanURL Server酱的推送目标:Server酱 Max 的 SendKey(scx-<uid>-<token>)
+	// 或旧版完整推送地址。SendKey 走 POST https://<uid>.max.ft07.com/v1/send;
+	// 旧地址走 title/desp/tags 表单。不是通用 JSON,不能塞进 NotifyWebhookURL。
 	ServerChanURL string `json:"serverChanUrl,omitempty"`
-	// ServerChanTags Server酱³ 的标签(官方叫 tags),多个用竖线 | 分隔;
+	// ServerChanTags Server酱 Max 的标签(官方叫 tags),多个用竖线 | 分隔;
 	// 不传或空白 = 不分类。
 	ServerChanTags string `json:"serverChanTags,omitempty"`
 	// MeowNickname MeoW 推送昵称,消息发到 https://api.chuckfang.com/<昵称>。

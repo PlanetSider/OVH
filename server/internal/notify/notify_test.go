@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ovh-buy/server/internal/app"
 	"github.com/ovh-buy/server/internal/config"
@@ -269,6 +270,121 @@ func TestSendServerChanBusinessError(t *testing.T) {
 func TestSendServerChanRejectsNonHTTP(t *testing.T) {
 	if err := sendServerChan("ftp://example.com/send/x.send", "x", ""); err == nil {
 		t.Fatal("expected scheme error")
+	}
+}
+
+// Server酱 Max 走新版 JSON 接口:SendKey 只进 Bearer 头,tags 必须是数组。
+func TestSendServerChanMaxSendsBearerJSON(t *testing.T) {
+	var gotPath, gotAuth, gotCT string
+	var body map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotAuth = r.Header.Get("Authorization")
+		gotCT = r.Header.Get("Content-Type")
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		io.WriteString(w, `{"pushid":"401","message_id":"401"}`)
+	}))
+	defer srv.Close()
+	old := scmaxEndpoint
+	scmaxEndpoint = func(uid string) string { return srv.URL + "/" + uid + ".max.ft07.com/v1/send" }
+	defer func() { scmaxEndpoint = old }()
+
+	key := "scx-123-" + strings.Repeat("a", 24)
+	if err := sendServerChan(key, "有货了", "  补货 || OVH  "); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotPath != "/123.max.ft07.com/v1/send" {
+		t.Errorf("endpoint path=%q", gotPath)
+	}
+	if gotAuth != "Bearer "+key {
+		t.Errorf("SendKey 必须放 Authorization: Bearer 头, got %q", gotAuth)
+	}
+	if !strings.Contains(gotCT, "application/json") {
+		t.Errorf("Content-Type=%q", gotCT)
+	}
+	if body["title"] != "OVH 控制台" || body["desp"] != "有货了" {
+		t.Errorf("body=%v", body)
+	}
+	tags, ok := body["tags"].([]interface{})
+	if !ok || len(tags) != 2 || tags[0] != "补货" || tags[1] != "OVH" {
+		t.Errorf("tags 应为去空去重后的数组, got %v", body["tags"])
+	}
+}
+
+// 429 必须按 Retry-After 退避后重试;Retry-After:0 表示立即重试。
+func TestSendServerChanMaxRetries429WithRetryAfter(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"error":"rate_limited"}`)
+			return
+		}
+		io.WriteString(w, `{"pushid":"1","message_id":"1"}`)
+	}))
+	defer srv.Close()
+	old := scmaxEndpoint
+	scmaxEndpoint = func(uid string) string { return srv.URL + "/v1/send" }
+	defer func() { scmaxEndpoint = old }()
+	start := time.Now()
+	if err := sendServerChan("scx-9-abc", "x", ""); err != nil {
+		t.Fatalf("Retry-After 后应重试成功: %v", err)
+	}
+	if calls != 2 {
+		t.Fatalf("应重试一次, calls=%d", calls)
+	}
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("Retry-After:0 应立刻重试")
+	}
+}
+
+// 401 的报错要说明原因,但绝不能把 SendKey 带出去。
+func TestSendServerChanMaxAuthErrorHidesKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"invalid_key"}`)
+	}))
+	defer srv.Close()
+	old := scmaxEndpoint
+	scmaxEndpoint = func(uid string) string { return srv.URL + "/v1/send" }
+	defer func() { scmaxEndpoint = old }()
+	key := "scx-7-supersecret-token-value"
+	err := sendServerChan(key, "x", "")
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("expected 401 error, got %v", err)
+	}
+	if strings.Contains(err.Error(), "supersecret") {
+		t.Fatalf("错误信息泄露了 SendKey: %v", err)
+	}
+}
+
+// 既不是 scx- SendKey 也不是完整 URL 时要在发请求之前报错。
+func TestSendServerChanRejectsUnknownTarget(t *testing.T) {
+	for _, target := range []string{"scx-0-abc", "scx-no-uid", "not-a-url"} {
+		if err := sendServerChan(target, "x", ""); err == nil {
+			t.Errorf("%q 应被拒绝", target)
+		}
+	}
+}
+
+// Retry-After 支持秒数与 HTTP-date;缺失/非法退 1 秒,过大的值夹到上限。
+func TestParseRetryAfter(t *testing.T) {
+	for _, tc := range []struct {
+		name, in string
+		want     time.Duration
+	}{
+		{"empty", "", time.Second},
+		{"seconds", "5", 5 * time.Second},
+		{"zero", "0", 0},
+		{"clamped", "99999", scmaxMaxRetryWait},
+		{"invalid", "later", time.Second},
+		{"http date past", "Wed, 21 Oct 2015 07:28:00 GMT", 0},
+	} {
+		if got := parseRetryAfter(tc.in); got != tc.want {
+			t.Errorf("%s: parseRetryAfter(%q)=%v, want %v", tc.name, tc.in, got, tc.want)
+		}
 	}
 }
 

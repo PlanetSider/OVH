@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -52,18 +53,14 @@ func SaveSettings(state *app.State) gin.HandlerFunc {
 				return
 			}
 		}
-		// Server酱³ 是 title/desp 表单协议,和上面的通用 JSON webhook 不是一回事,
-		// 所以单独一个字段、单独验一遍:填错时同样要在这里挡下来。
+		// Server酱现在是两种输入:Server酱 Max 的 SendKey(scx-...)或旧的完整推送地址。
+		// 格式填错时在这里挡下来,否则要等到真有货那一刻才发现通知发不出去。
 		newCfg.ServerChanURL = strings.TrimSpace(newCfg.ServerChanURL)
-		if newCfg.ServerChanURL != "" {
-			u, err := url.Parse(newCfg.ServerChanURL)
-			if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-				c.JSON(http.StatusBadRequest, gin.H{"status": "error",
-					"message": "Server酱³ 地址不合法,必须是完整的 http:// 或 https:// 地址", "code": "E3CAC8032"})
-				return
-			}
+		if msg := validateServerChanTarget(newCfg.ServerChanURL); msg != "" {
+			c.JSON(http.StatusBadRequest, gin.H{"status": "error", "message": msg, "code": "E3CAC8032"})
+			return
 		}
-		// Server酱³ 的 tags 是"多标签用竖线分隔"的字符串,官方没给硬性长度,
+		// Server酱 Max 的 tags 是"多标签用竖线分隔"的字符串,官方没给硬性长度,
 		// 但控制字符一定会把请求弄坏;100 字上限只是防手滑粘一整段正文。
 		newCfg.ServerChanTags = strings.TrimSpace(newCfg.ServerChanTags)
 		if msg := validateServerChanTags(newCfg.ServerChanTags); msg != "" {
@@ -199,18 +196,42 @@ func VerifyAuth(state *app.State) gin.HandlerFunc {
 	}
 }
 
-// validateServerChanTags 校验 Server酱³ 的标签串:多个标签用竖线分隔,
+// validateServerChanTarget 校验 Server酱的推送目标:
+//   - 空:允许(通道未配置)
+//   - scx-...:Server酱 Max SendKey,必须符合 scx-<uid>-<token>
+//   - 其他:必须是完整 http(s) 地址(兼容已配置的旧版 SCT/SC3 地址)
+func validateServerChanTarget(target string) string {
+	if target == "" {
+		return ""
+	}
+	if strings.HasPrefix(target, "scx-") {
+		if !serverchanMaxKey.MatchString(target) {
+			return "Server酱 Max SendKey 格式不正确,应为 scx-<uid>-<token>"
+		}
+		return ""
+	}
+	u, err := url.Parse(target)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return "Server酱地址不合法,必须是完整的 http:// 或 https:// 地址,或 scx- 开头的 SendKey"
+	}
+	return ""
+}
+
+// serverchanMaxKey 与 notify 包的 scmaxSendKey 保持同一规则(uid 无前导 0)。
+var serverchanMaxKey = regexp.MustCompile(`^scx-([1-9][0-9]{0,19})-(.+)$`)
+
+// validateServerChanTags 校验 Server酱 Max 的标签串:多个标签用竖线分隔,
 // 官方未给长度上限,这里只挡控制字符和明显的手滑(>100 字符)。
 func validateServerChanTags(tags string) string {
 	if tags == "" {
 		return ""
 	}
 	if utf8.RuneCountInString(tags) > 100 {
-		return "Server酱³ 标签最多 100 个字符"
+		return "Server酱 Max 标签最多 100 个字符"
 	}
 	for _, r := range tags {
 		if unicode.IsControl(r) {
-			return "Server酱³ 标签不能包含换行或控制字符"
+			return "Server酱 Max 标签不能包含换行或控制字符"
 		}
 	}
 	return ""

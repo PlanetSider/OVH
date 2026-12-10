@@ -43,11 +43,11 @@ export interface SettingsConfig {
   feishuBoundOpenId?: string;
   feishuEnabled?: boolean;
   /**
-   * Server酱³ 的完整推送地址（https://<uid>.push.ft07.com/send/<sendkey>.send）。
-   * 协议是 title/desp/tags 表单，和 notifyWebhookUrl 的通用 JSON 不是一回事。
+   * Server酱的推送目标：Max 的 SendKey（scx-…）或旧版完整地址。
+   * SendKey 走 POST https://<uid>.max.ft07.com/v1/send，旧地址走 title/desp/tags 表单。
    */
   serverChanUrl?: string;
-  /** Server酱³ 标签（官方参数 tags），多个用竖线 | 分隔；留空 = 不分类 */
+  /** Server酱 Max 标签（官方参数 tags），多个用竖线 | 分隔；留空 = 不分类 */
   serverChanTags?: string;
   /** MeoW 推送昵称，消息发到 https://api.chuckfang.com/<昵称> */
   meowNickname?: string;

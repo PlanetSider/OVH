@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -73,6 +74,31 @@ func TestValidateMeowCategory(t *testing.T) {
 	} {
 		if got := validateMeowCategory(tc.in); got != tc.want {
 			t.Errorf("%s: validateMeowCategory(%q)=%q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
+// Server酱的推送目标既可能是 Max 的 SendKey,也可能是旧的完整地址;
+// 两种都要在校验阶段区分开,填错时保存就失败,而不是等通知发不出去。
+func TestValidateServerChanTarget(t *testing.T) {
+	validKey := "scx-123-" + strings.Repeat("a", 24)
+	for _, tc := range []struct {
+		name, in string
+		ok       bool
+	}{
+		{"empty", "", true},
+		{"max key", validKey, true},
+		{"bad uid", "scx-0-abc", false},
+		{"missing token", "scx-123-", false},
+		{"legacy url", "https://9.push.ft07.com/send/sctp9tabc.send", true},
+		{"plain text", "not-a-url", false},
+	} {
+		got := validateServerChanTarget(tc.in)
+		if tc.ok && got != "" {
+			t.Errorf("%s: 期望通过, got %q", tc.name, got)
+		}
+		if !tc.ok && got == "" {
+			t.Errorf("%s: 期望拒绝", tc.name)
 		}
 	}
 }

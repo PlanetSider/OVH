@@ -121,10 +121,10 @@ export const settingsPagesZh = {
       webhookHintMid: "。发的是一个 JSON POST，同一条文本同时放进",
       webhookHintPost:
         "几个字段 —— 不猜你的接收端用哪个协议，钉钉/飞书/Bark/自建都能取到其中一个。注意「一键下单」按钮只有 Telegram 有，webhook 收到的是纯文本。",
-      serverChanLabel: "Server酱³ 地址（可选）",
-      serverChanPlaceholder: "https://<uid>.push.ft07.com/send/<sendkey>.send",
+      serverChanLabel: "Server酱 Max SendKey（可选）",
+      serverChanPlaceholder: "scx-<uid>-<密钥> 或完整推送地址",
       serverChanHint:
-        "从 Server酱³ 的 SendKey 页面直接复制完整 API 地址即可。它收的是 title / desp / tags 表单字段（desp 支持 markdown），右侧可填分类（官方参数 tags），多个用竖线 | 分隔。和上面的通用 Webhook 是两个独立通道，可以都填。",
+        "优先填 Server酱 Max 的 SendKey（scx- 开头，区分大小写）。程序会 POST 到 https://<uid>.max.ft07.com/v1/send 并用 Bearer 鉴权；已配置的旧版完整地址仍然兼容。右侧可填分类（官方参数 tags），多个用竖线 | 分隔。和上面的通用 Webhook 是两个独立通道，可以都填。",
       serverChanTagsLabel: "分类（可选）",
       serverChanTagsPlaceholder: "分类（可选，多个用 | 分隔）",
       meowCategoryLabel: "分类（可选）",

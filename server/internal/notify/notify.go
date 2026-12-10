@@ -15,6 +15,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -90,11 +92,11 @@ func BroadcastWithStatus(state *app.State, message string, replyMarkup map[strin
 			fs.OK = true
 		}
 	}
-	sc := Channel{Name: "Server酱³", Configured: strings.TrimSpace(cfg.ServerChanURL) != "" && cfg.IsServerChanEnabled()}
+	sc := Channel{Name: "Server酱 Max", Configured: strings.TrimSpace(cfg.ServerChanURL) != "" && cfg.IsServerChanEnabled()}
 	if sc.Configured {
 		if err := sendServerChan(cfg.ServerChanURL, message, cfg.ServerChanTags); err != nil {
 			sc.Detail = err.Error()
-			state.Logger.Warn("Server酱³ 通知发送失败: "+err.Error(), "notify")
+			state.Logger.Warn("Server酱 Max 通知发送失败: "+err.Error(), "notify")
 		} else {
 			delivered++
 			sc.OK = true
@@ -230,17 +232,171 @@ func sendWebhook(webhookURL, message string) error {
 	return nil
 }
 
-// sendServerChan 发到 Server酱³。
+// sendServerChan 发到 Server酱。它只是两个入口的薄路由:
 //
-// 它的协议是 title/desp/tags 表单字段(desp 支持 markdown),不是通用 JSON,
-// 所以不能复用 sendWebhook —— 硬塞进去只会发出一个对方不认识的 payload。
-func sendServerChan(apiURL, message, tags string) error {
+//   - scx-<uid>-<token>(Server酱 Max 的 SendKey):POST https://<uid>.max.ft07.com/v1/send,
+//     Authorization: Bearer 鉴权、JSON 正文、429 按 Retry-After 退避;
+//   - 完整 http(s) 地址(旧版 SC3/Turbo 推送地址):原来的 title/desp/tags 表单接口。
+//
+// 为什么直调而不是官方 Go SDK:SDK v1.2.0 把 Key 拼进 URL 路径、http.Client 没有超时,
+// 而且只解 {code,message},读不到 429 的 Retry-After —— 这几条都不满足发送要求。
+func sendServerChan(target, message, tags string) error {
+	value := strings.TrimSpace(target)
+	if strings.HasPrefix(value, "scx-") {
+		return sendServerChanMax(value, message, tags)
+	}
+	if strings.Contains(value, "://") {
+		return sendServerChanLegacy(value, message, tags)
+	}
+	return fmt.Errorf("Server酱目标格式不正确:请填写 scx-<uid>-<token> 或完整推送地址")
+}
+
+// scmaxEndpoint 单独拎出来是为了测试能指向 httptest;生产按官方文档拼专属域名。
+var scmaxEndpoint = func(uid string) string {
+	return "https://" + uid + ".max.ft07.com/v1/send"
+}
+
+// scmaxSendKey 官方格式 scx-<uid>-<24 位 base62>;uid 是无前导 0 的十进制整数。
+var scmaxSendKey = regexp.MustCompile(`^scx-([1-9][0-9]{0,19})-(.+)$`)
+
+// scmaxMaxRetryWait 给 Retry-After 加的上限:监控循环不能因为服务端让等很久就卡住。
+const scmaxMaxRetryWait = 15 * time.Second
+
+// sendServerChanMax 走新版 JSON 接口。SendKey 只进 Authorization 头,
+// 不进 URL、不进日志、不进错误信息。
+func sendServerChanMax(sendkey, message, tags string) error {
+	m := scmaxSendKey.FindStringSubmatch(sendkey)
+	if len(m) != 3 {
+		return fmt.Errorf("Server酱 Max SendKey 格式不正确,应为 scx-<uid>-<token>")
+	}
+	body := map[string]interface{}{"title": "OVH 控制台", "desp": message}
+	if list := splitServerChanTags(tags); len(list) > 0 {
+		body["tags"] = list
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	endpoint := scmaxEndpoint(m[1])
+
+	const maxAttempts = 3
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		retry, wait, err := postSCMax(endpoint, sendkey, payload)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !retry || attempt == maxAttempts {
+			return err
+		}
+		time.Sleep(wait)
+	}
+	return lastErr
+}
+
+// postSCMax 发一次。retry=true 表示是 429,wait 是要等待的时长(可能为 0,表示立即重试)。
+func postSCMax(endpoint, sendkey string, payload []byte) (bool, time.Duration, error) {
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return false, 0, err
+	}
+	req.Header.Set("Authorization", "Bearer "+sendkey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return false, 0, err
+	}
+	defer resp.Body.Close()
+	const maxResponse = 64 << 10
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	if readErr != nil {
+		return false, 0, fmt.Errorf("读取 Server酱 Max 响应失败")
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		wait := parseRetryAfter(resp.Header.Get("Retry-After"))
+		return true, wait, fmt.Errorf("Server酱 Max 触发限流 (HTTP 429),按 Retry-After 等待后重试")
+	}
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return false, 0, nil
+	}
+	// 错误信息里绝不能出现 SendKey:它只可能在 header,但响应体也可能被中间层回显。
+	snippet := strings.TrimSpace(string(raw))
+	snippet = strings.ReplaceAll(snippet, sendkey, "***")
+	if len(snippet) > 200 {
+		snippet = snippet[:200]
+	}
+	switch resp.StatusCode {
+	case http.StatusUnauthorized:
+		return false, 0, fmt.Errorf("Server酱 Max 鉴权失败 (HTTP 401):SendKey 无效或已停用")
+	case http.StatusForbidden:
+		return false, 0, fmt.Errorf("Server酱 Max 拒绝访问 (HTTP 403):%s", snippet)
+	case http.StatusBadRequest:
+		return false, 0, fmt.Errorf("Server酱 Max 请求不合法 (HTTP 400):%s", snippet)
+	}
+	return false, 0, fmt.Errorf("Server酱 Max 返回 HTTP %d: %s", resp.StatusCode, snippet)
+}
+
+// splitServerChanTags 把配置里的竖线分隔串转成官方要的字符串数组:
+// 去空白、去空项、去重,单个超 32 字截断,最多 10 个(与官方边界一致)。
+func splitServerChanTags(tags string) []string {
+	out := make([]string, 0, 4)
+	seen := make(map[string]bool, 4)
+	for _, raw := range strings.Split(tags, "|") {
+		tag := strings.TrimSpace(raw)
+		if tag == "" || seen[tag] {
+			continue
+		}
+		runes := []rune(tag)
+		if len(runes) > 32 {
+			tag = string(runes[:32])
+		}
+		if seen[tag] {
+			continue
+		}
+		seen[tag] = true
+		out = append(out, tag)
+		if len(out) == 10 {
+			break
+		}
+	}
+	return out
+}
+
+// parseRetryAfter 支持秒数与 HTTP-date;缺失/非法时退 1 秒,并夹在 scmaxMaxRetryWait 内。
+func parseRetryAfter(v string) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return time.Second
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		return clampRetryWait(time.Duration(secs) * time.Second)
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		return clampRetryWait(time.Until(t))
+	}
+	return time.Second
+}
+
+func clampRetryWait(d time.Duration) time.Duration {
+	if d <= 0 {
+		return 0
+	}
+	if d > scmaxMaxRetryWait {
+		return scmaxMaxRetryWait
+	}
+	return d
+}
+
+// sendServerChanLegacy 是旧版完整推送地址的 title/desp/tags 表单协议,
+// 留给已经配置了 SCT/SC3 地址的用户;新配置请直接填 Server酱 Max 的 SendKey。
+func sendServerChanLegacy(apiURL, message, tags string) error {
 	u, err := url.Parse(strings.TrimSpace(apiURL))
 	if err != nil {
-		return fmt.Errorf("Server酱³ 地址无效: %w", err)
+		return fmt.Errorf("Server酱地址无效: %w", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("Server酱³ 地址必须以 http(s) 开头")
+		return fmt.Errorf("Server酱地址必须以 http(s) 开头")
 	}
 	form := url.Values{}
 	form.Set("title", "OVH 控制台")
@@ -262,7 +418,7 @@ func sendServerChan(apiURL, message, tags string) error {
 	const maxResponse = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
 	if err != nil {
-		return fmt.Errorf("读取 Server酱³ 响应失败: %w", err)
+		return fmt.Errorf("读取 Server酱响应失败: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		snippet := body
@@ -279,7 +435,7 @@ func sendServerChan(apiURL, message, tags string) error {
 	}
 	if err := json.Unmarshal(body, &result); err == nil && result.Code != nil {
 		if code, convErr := result.Code.Int64(); convErr == nil && code != 0 {
-			return fmt.Errorf("Server酱³ 返回错误 (%d): %s", code, result.Message)
+			return fmt.Errorf("Server酱返回错误 (%d): %s", code, result.Message)
 		}
 	}
 	return nil
@@ -392,7 +548,7 @@ func Status(state *app.State, verifyRemote bool) []Channel {
 	}
 	out = append(out, fs)
 
-	sc := Channel{Name: "Server酱³"}
+	sc := Channel{Name: "Server酱 Max"}
 	scURL := strings.TrimSpace(cfg.ServerChanURL)
 	sc.Configured = scURL != "" && cfg.IsServerChanEnabled()
 	if sc.Configured {
